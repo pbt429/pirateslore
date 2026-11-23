@@ -1620,4 +1620,47 @@ window.addEventListener("load", function () {
 });
 </script>
 <script data-goatcounter="https://paul429.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script>
+// Play tracking for GoatCounter. Counts how far players get in the duel.
+// It only watches the page and never changes how the game plays.
+(function () {
+  if (/board=/.test(location.hash || "")) return; // skip boarding fights from the sea game
+  function count(path, title) {
+    var go = function () {
+      try { if (window.goatcounter && window.goatcounter.count) { window.goatcounter.count({ path: path, title: title, event: true }); return true; } } catch (e) {}
+      return false;
+    };
+    if (!go()) setTimeout(go, 1500);
+  }
+  function on(id, path, title) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener("click", function () { count(path, title); });
+  }
+  on("start", "duel-started", "Duel started");
+  on("train", "training-started", "Trained with Old Tom");
+  on("again", "duel-fight-again", "Fight again");
+  var expGo = document.getElementById("exp-go");
+  if (expGo) expGo.addEventListener("click", function () {
+    var pick = document.querySelector('input[name="exp"]:checked');
+    count("expedition-" + (pick ? pick.value : "unknown"), "Expedition chosen");
+  });
+  var sail = document.getElementById("sail");
+  if (sail) sail.addEventListener("click", function () { count("set-sail", "Set sail in the Swallow"); });
+  var endbox = document.getElementById("endbox");
+  if (!endbox || !window.MutationObserver) return;
+  new MutationObserver(function () {
+    if (endbox.hidden) return;
+    setTimeout(function () {
+      var tr = document.getElementById("again-train");
+      var sl = document.getElementById("sail");
+      if (tr && !tr.hidden) return count("training-finished", "Finished training with Old Tom");
+      if (sl && !sl.hidden) return count("duel-won", "Duel won");
+      var heard = "";
+      document.querySelectorAll("[aria-live]").forEach(function (n) { heard += " " + n.textContent; });
+      if (/swim for the docks/.test(heard)) count("duel-fled", "Fled the duel");
+      else count("duel-lost", "Duel lost");
+    }, 600);
+  }).observe(endbox, { attributes: true, attributeFilter: ["hidden"] });
+})();
+</script>
 </body></html>
