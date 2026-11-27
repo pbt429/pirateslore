@@ -728,6 +728,9 @@ body.touch .keys-only { display: none; }
     for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return b;
   }
+  // One shared noise recording, reused for every short sound instead of making a new one each time.
+  var noiseCache = null;
+  function sharedNoise() { return noiseCache || (noiseCache = noiseBuffer(4)); }
   function tone(freq, dur, pan, vol, type, delay) {
     if (!ac || !soundOn) return;
     var t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = out(pan);
@@ -739,11 +742,11 @@ body.touch .keys-only { display: none; }
   function noise(dur, pan, vol, ftype, f1, f2, q, delay) {
     if (!ac || !soundOn) return;
     var t = ac.currentTime + (delay || 0), s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = out(pan);
-    s.buffer = noiseBuffer(dur + 0.1); f.type = ftype; f.Q.value = q || 1;
+    s.buffer = sharedNoise(); s.loop = dur > 3.5; f.type = ftype; f.Q.value = q || 1;
     f.frequency.setValueAtTime(f1, t); if (f2) f.frequency.exponentialRampToValueAtTime(f2, t + dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.05, dur / 3));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); s.start(t); s.stop(t + dur + 0.1);
+    s.connect(f); f.connect(g); s.start(t, s.loop ? 0 : Math.random() * Math.max(0, 3.8 - dur)); s.stop(t + dur + 0.1);
   }
   var SFX = {
     step: function (pan, vol) { noise(0.09, pan, vol || 0.25, "lowpass", 900, 300, 1); tone(110, 0.08, pan, (vol || 0.25) * 0.6, "sine"); },
@@ -837,8 +840,9 @@ body.touch .keys-only { display: none; }
   }
   function flags(id, n) {
     var el = $(id), html = "";
+    if (el.getAttribute("data-n") === String(n)) return;
     for (var i = 0; i < 10; i++) html += '<span class="' + (i < n ? "on" : "") + '"></span>';
-    el.innerHTML = html;
+    el.innerHTML = html; el.setAttribute("data-n", n);
   }
 
   // ---------- Player actions ----------
@@ -854,8 +858,14 @@ body.touch .keys-only { display: none; }
       // A parry can always cut short your own windup.
       y.act = null;
       var hold = (S.career.skill === "fencing" ? 650 : 520) * (S.slow || 1);
-      // On the slower speeds a parry holds until his blow lands, so you can set it as soon as you hear the bell.
-      if (S.slow > 1 && S.foe.act && !S.foe.act.resolved) hold = Math.max(hold, S.foe.act.hitAt - clock + 80);
+      // A parry set while his blow is coming holds until that blow lands, so parrying the moment you hear the bell works.
+      var fa = S.foe.act;
+      if (fa && !fa.resolved) hold = Math.max(hold, fa.hitAt - clock + 120);
+      // In Old Tom's first lesson he names the blow before he swings, so a parry set early holds through his swing too.
+      else if (S.mode === "train" && S.train.called && S.foe.plan) {
+        var tw = S.train.wind * (S.foe.plan.type === "slash" ? 1.25 : 1) * (S.slow || 1);
+        hold = Math.max(hold, Math.max(0, S.foe.think - clock) + tw + 120);
+      }
       y.parry = { h: h, until: clock + hold };
       y.busy = clock + 300;
       y.pose = { kind: "parry", h: h, until: clock + 520 };
@@ -1150,6 +1160,7 @@ body.touch .keys-only { display: none; }
   function endReady() { return S && S.over && performance.now() - (S.overAt || 0) > 1500; }
 
   // ---------- Loop ----------
+  var drawnAt = 0;
   function frame(t) {
     if (!running) return;
     var dt = last ? Math.min(100, t - last) : 16; last = t;
@@ -1160,7 +1171,8 @@ body.touch .keys-only { display: none; }
       if (!S.over && S.foe.act && !S.foe.act.resolved && clock >= S.foe.act.hitAt) foeStrike();
       if (S && !S.over) foeThink();
     }
-    draw(t);
+    // The picture is redrawn about 30 times a second, which is plenty and much lighter on slower computers.
+    if (t - drawnAt >= 32) { drawnAt = t; draw(t); }
     requestAnimationFrame(frame);
   }
 

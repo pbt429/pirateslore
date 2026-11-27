@@ -451,6 +451,8 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
 
   // ---------- Helpers ----------
   var $ = function (id) { return document.getElementById(id); };
+  // Change text only when it differs, so screen readers aren't made to re-read the page several times a second.
+  function setText(id, v) { var el = $(id); if (el && el.textContent !== v) el.textContent = v; }
   function norm(a) { return ((a % 360) + 360) % 360; }
   function adiff(a, b) { return ((a - b + 540) % 360) - 180; } // a relative to b, -180..180
   function bearing(x1, y1, x2, y2) { return norm(Math.atan2(x2 - x1, y2 - y1) * 180 / Math.PI); }
@@ -544,6 +546,9 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return b;
   }
+  // One shared noise recording, reused for every short sound instead of making a new one each time.
+  var noiseCache = null;
+  function sharedNoise() { return noiseCache || (noiseCache = noiseBuffer(4)); }
   function out(pan) {
     var g = ac.createGain();
     if (ac.createStereoPanner) { var p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan || 0)); g.connect(p); p.connect(master); }
@@ -562,11 +567,11 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   function noise(dur, pan, vol, ftype, f1, f2, q, delay) {
     if (!ac || !soundOn) return;
     var t = ac.currentTime + (delay || 0), s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = out(pan);
-    s.buffer = noiseBuffer(dur + 0.1); f.type = ftype; f.Q.value = q || 1;
+    s.buffer = sharedNoise(); s.loop = dur > 3.5; f.type = ftype; f.Q.value = q || 1;
     f.frequency.setValueAtTime(f1, t); if (f2) f.frequency.exponentialRampToValueAtTime(f2, t + dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.08, dur / 3));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); s.start(t); s.stop(t + dur + 0.1);
+    s.connect(f); f.connect(g); s.start(t, s.loop ? 0 : Math.random() * Math.max(0, 3.8 - dur)); s.stop(t + dur + 0.1);
   }
   function loop(ftype, freq, q) {
     var s = ac.createBufferSource(); s.buffer = noiseBuffer(4); s.loop = true;
@@ -1185,7 +1190,8 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
 
     // Surrender
     B.struckCheck -= dt;
-    if (B.struckCheck <= 0 && d < 220) {
+    // A ship running from you can give up and strike once she's badly hurt, even before you close in.
+    if (B.struckCheck <= 0 && (d < 220 || (F.flee && d < 450))) {
       B.struckCheck = 2.5;
       var fc = flagCrew(), weak = (fStage >= 3 && F.crew < fc * 1.5) || F.crew < fc / 3 || (B.T.flee && fStage >= 2 && F.crew < fc);
       if (weak && Math.random() < 0.4) { victory("struck"); return; }
@@ -1324,7 +1330,8 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     var aim = inArc(rel) ? (d <= 450 ? "Your " + sideName(rel) + " guns bear" + (Y.loaded ? ". Fire!" : ", reloading.") : "Your " + sideName(rel) + " guns bear, but she's out of range.") : turnAdvice(rel);
     var toHer = bearing(Y.x, Y.y, F.x, F.y), upwind = Math.abs(adiff(toHer, S.wind.from)) < 45;
     say("She's " + relPhrase(rel) + ", " + yards(d) + ", heading " + pointName(F.h) + (F.flee ? ", running from you" : "") + ". " + aim + (inArc(her) && d <= 420 ? " Her guns bear on you!" : "") +
-      (upwind && d > 150 ? " She's upwind of you, to the " + pointName(toHer) + ". You can't sail straight at her. Zigzag: steer " + pointName(S.wind.from + 50) + " or " + pointName(S.wind.from - 50) + ", and turn across when she's on your beam." : ""));
+      (upwind && d > 150 ? " She's upwind of you, to the " + pointName(toHer) + ". You can't sail straight at her. Zigzag: steer " + pointName(S.wind.from + 50) + " or " + pointName(S.wind.from - 50) + ", and turn across when she's on your beam." :
+       d > 35 ? " To close and board her, steer " + pointName(toHer) + (Y.full ? "" : " and set full sail with Up Arrow") + "." : ""));
   }
   function shipReport() {
     var B = S.battle, F = B.foe;
@@ -1333,15 +1340,15 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   }
   function battlePanel() {
     var B = S.battle; if (!B) return;
-    $("b-you-name").textContent = FlagName() + ", " + flag().kind;
-    $("b-you").textContent = cap(STAGES[stageOf(S.dmg, HP())]) + ". " + flagCrew() + " men, " + S.guns + " guns. " + (B.you.full ? "Full sail" : "Battle sails") + ", " + (B.you.loaded ? "loaded." : "reloading.");
-    $("b-title").textContent = B.fort ? "Attack on " + B.town.name : "Sea battle";
+    setText("b-you-name", FlagName() + ", " + flag().kind);
+    setText("b-you", cap(STAGES[stageOf(S.dmg, HP())]) + ". " + flagCrew() + " men, " + S.guns + " guns. " + (B.you.full ? "Full sail" : "Battle sails") + ", " + (B.you.loaded ? "loaded." : "reloading."));
+    setText("b-title", B.fort ? "Attack on " + B.town.name : "Sea battle");
     if (B.fort) {
-      $("b-foe-name").textContent = "The fort of " + B.town.name + ", " + B.town.n;
-      $("b-foe").textContent = cap(FORT_STAGES[stageOf(B.foe.dmg, B.T.hp)]) + ". " + B.foe.guns + " guns, " + B.foe.crew + " soldiers.";
+      setText("b-foe-name", "The fort of " + B.town.name + ", " + B.town.n);
+      setText("b-foe", cap(FORT_STAGES[stageOf(B.foe.dmg, B.T.hp)]) + ". " + B.foe.guns + " guns, " + B.foe.crew + " soldiers.");
     } else {
-    $("b-foe-name").textContent = cap(article(B.kind)) + ", " + (B.nat === "Pirate" ? "pirates" : B.nat);
-    $("b-foe").textContent = cap(STAGES[stageOf(B.foe.dmg, B.T.hp)]) + ". " + B.foe.crew + " men, " + B.foe.guns + " guns." + (B.foe.flee ? " Running." : "");
+    setText("b-foe-name", cap(article(B.kind)) + ", " + (B.nat === "Pirate" ? "pirates" : B.nat));
+    setText("b-foe", cap(STAGES[stageOf(B.foe.dmg, B.T.hp)]) + ". " + B.foe.crew + " men, " + B.foe.guns + " guns." + (B.foe.flee ? " Running." : ""));
     }
   }
 
@@ -3511,32 +3518,34 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   function hud() {
     if (S.battle) {
       var B = S.battle, d = dist(B.you.x, B.you.y, B.foe.x, B.foe.y);
-      $("h-heading").textContent = cap(pointName(B.you.h));
-      $("h-speed").textContent = Math.round((B.you.speed || 0) * 0.6) + " knots";
-      $("h-sails").textContent = B.you.full ? "Full sail" : "Battle sails";
-      $("h-wind").textContent = cap(pointName(S.wind.from));
-      $("h-time").textContent = B.you.loaded ? "Guns loaded" : "Reloading";
-      $("h-dest").textContent = cap(B.kind) + ", " + Math.round(d) + " yd";
+      setText("h-heading", cap(pointName(B.you.h)));
+      setText("h-speed", Math.round((B.you.speed || 0) * 0.6) + " knots");
+      setText("h-sails", B.you.full ? "Full sail" : "Battle sails");
+      setText("h-wind", cap(pointName(S.wind.from)));
+      setText("h-time", B.you.loaded ? "Guns loaded" : "Reloading");
+      setText("h-dest", cap(B.kind) + ", " + Math.round(d / 25) * 25 + " yd");
       battlePanel();
       return;
     }
     var p = pointOfSail(adiff(S.heading, S.wind.from)), t = timeText();
-    $("h-heading").textContent = cap(pointName(S.heading));
-    $("h-speed").textContent = Math.round(S.speed) + " leagues a watch";
-    $("h-sails").textContent = cap(SAILS[S.sails]);
-    $("h-wind").textContent = cap(pointName(S.wind.from)) + ", " + windStrName(S.wind.str).replace(/^a /, "");
-    $("h-time").textContent = t.text + (S.fast ? ", fast" : "");
-    $("h-dest").textContent = S.dest ? S.dest.name + ", " + leagues(dist(S.x, S.y, S.dest.x, S.dest.y)) : "None";
+    setText("h-heading", cap(pointName(S.heading)));
+    setText("h-speed", Math.round(S.speed) + " leagues a watch");
+    setText("h-sails", cap(SAILS[S.sails]));
+    setText("h-wind", cap(pointName(S.wind.from)) + ", " + windStrName(S.wind.str).replace(/^a /, ""));
+    setText("h-time", t.text + (S.fast ? ", fast" : ""));
+    setText("h-dest", S.dest ? S.dest.name + ", " + leagues(dist(S.x, S.y, S.dest.x, S.dest.y)) : "None");
   }
 
   // ---------- Loop ----------
   var hudAt = 0;
+  var drawnAt = 0;
   function frame(t) {
     if (!running) return;
     var dt = last ? Math.min(0.1, (t - last) / 1000) : 0.016; last = t;
     if (S && !S.paused && !S.menu) { if (S.battle) battleStep(dt); else if (S.trek) trekStep(); else step(dt); }
     if (S && t > hudAt) { hud(); seaBed(); hudAt = t + 250; }
-    draw(t);
+    // The picture is redrawn about 30 times a second, which is plenty and much lighter on slower computers.
+    if (t - drawnAt >= 32) { drawnAt = t; draw(t); }
     requestAnimationFrame(frame);
   }
 
