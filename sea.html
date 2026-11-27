@@ -986,7 +986,12 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       if (s.stage === 0 && d < 2.0) { s.stage = 1; stopFast(); SFX.bell(2); say("Sail ho! Sails on the horizon, " + relPhrase(rel) + ", " + leagues(d) + "."); }
       else if (s.stage === 1 && d < 1.2) { s.stage = 2; stopFast(); say("The lookout calls down. She's " + article(s.T.kind) + ", " + relPhrase(rel) + ", " + leagues(d) + "." + (s.chasing ? " She's turned toward us!" : "")); }
       else if (s.stage === 2 && d < 0.6 && !s.dismissed && !S.menu) { s.stage = 3; meetShip(s, rel, d); }
-      if (s.stage >= 3 && s.dismissed && d > 1.0) s.dismissed = false, s.stage = 2;
+      // A ship you've sailed away from, or already spoken with, goes on her way and drops out of sight.
+      // Only a ship hunting you comes back for another try.
+      if (s.stage >= 3 && s.dismissed && d > 1.0) {
+        if (!s.chasing) { sayQuiet("The " + s.T.kind + " sails on her way."); S.ships.splice(i, 1); continue; }
+        s.dismissed = false; s.stage = 2;
+      }
 
       // Caught by a chaser
       if (s.chasing && d < 0.12 && !S.menu) { caught(s); S.ships.splice(i, 1); continue; }
