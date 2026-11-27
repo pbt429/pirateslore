@@ -136,6 +136,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       <p class="note">Leave it blank and the crew will call you Captain.</p>
     </div>
     <label class="check"><input type="checkbox" id="voice"> Also speak with the browser's own voice (leave off if your screen reader is running)</label>
+    <label class="check"><input type="checkbox" id="rumble" checked> Controller vibration (for controllers that can vibrate)</label>
     <p class="sr" id="setup-say" aria-live="assertive" aria-atomic="true"></p>
     <div class="startrow">
       <button class="primary" id="continue" type="button" hidden>Continue your voyage</button>
@@ -531,6 +532,33 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   if (store("sea-name")) $("cap-name").value = store("sea-name");
   if (store("sea-voice") === "1") $("voice").checked = true;
 
+
+  // ---------- Controller vibration ----------
+  // Shakes the controller for big moments, if the controller can vibrate and the player left it on.
+  (function () {
+    var box = document.getElementById("rumble");
+    try { if (box && localStorage.getItem("pirates-rumble") === "0") box.checked = false; } catch (e) {}
+    if (box) box.addEventListener("change", function () { try { localStorage.setItem("pirates-rumble", box.checked ? "1" : "0"); } catch (e) {} });
+    var until = 0;
+    window.padRumble = function (strong, weak, ms) {
+      try {
+        if (box ? !box.checked : localStorage.getItem("pirates-rumble") === "0") return;
+        var now = performance.now();
+        if (now < until && strong < 0.8) return;
+        var gps = navigator.getGamepads ? navigator.getGamepads() : [], gp = null;
+        for (var i = 0; i < gps.length; i++) if (gps[i] && gps[i].connected !== false) { gp = gps[i]; break; }
+        if (!gp) return;
+        until = now + ms;
+        if (gp.vibrationActuator && gp.vibrationActuator.playEffect) {
+          gp.vibrationActuator.playEffect("dual-rumble", { startDelay: 0, duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(function () {});
+        } else if (gp.hapticActuators && gp.hapticActuators[0] && gp.hapticActuators[0].pulse) {
+          gp.hapticActuators[0].pulse(Math.max(strong, weak), ms);
+        }
+      } catch (e) {}
+    };
+  })();
+  function rumble(s, w, ms) { if (window.padRumble) window.padRumble(s, w, ms); }
+
   // ---------- Sound ----------
   var ac = null, master = null, soundOn = true, bed = {};
   function audioInit() {
@@ -635,6 +663,10 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     hooves: function () { for (var i = 0; i < 16; i++) noise(0.06, -0.6 + i * 0.08, 0.2, "lowpass", 500, 0, 1, i * 0.11); },
     chime: function () { tone(784, 0.15, 0, 0.12, "sine"); tone(1175, 0.25, 0, 0.12, "sine", 0.1); }
   };
+
+  [["thunder", 0.7, 0.4, 700], ["gust", 0.15, 0.45, 600], ["scrape", 0.6, 0.9, 600], ["thud", 0.8, 0.5, 350]].forEach(function (r) {
+    var f = SFX[r[0]]; SFX[r[0]] = function () { rumble(r[1], r[2], r[3]); return f.apply(this, arguments); };
+  });
 
   // ---------- Career from the duel (nation, time period, skill) ----------
   // The duel saves the career in this browser and also passes it in the link that opens this page.
@@ -1229,6 +1261,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     for (var i = 0; i < n; i++) if (Math.random() < p) hits++;
     var pan = relPan(rel);
     for (var k = 0; k < n; k++) SFX.gun(pan * 0.6, k * 0.12);
+    rumble(0.35, 0.6, 250);
     B.fx.push({ kind: "smoke", who: "you", side: rel > 0 ? 1 : -1, t: performance.now() });
     var res = applyHits(F, B.T.hp, hits, B.T.size, Y.full);
     setTimeout(function () {
@@ -1279,6 +1312,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     setTimeout(function () {
       if (!S || !S.battle) return;
       for (var j = 0; j < hits; j++) SFX.crack(0, 0.03 + j * 0.08);
+      if (hits) rumble(1, 0.8, 300 + Math.min(hits, 5) * 80);
       if (!hits) SFX.splash(pan * 0.5, 0.05);
       B.fx.push({ kind: hits ? "hit" : "splash", who: "you", t: performance.now() });
       var msg;
@@ -1631,7 +1665,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     var B = S.battle, F = B.foe;
     who = who || "attack";
     B.ended = true;
-    SFX.crack(0, 0); SFX.clashes();
+    SFX.crack(0, 0); SFX.clashes(); rumble(0.8, 0.8, 400);
     var cp = pick(CAPTAINS[B.nat] || CAPTAINS.Pirate);
     S.heading = Math.round(B.you.h / 22.5) * 22.5 % 360;
     var data = {
@@ -1786,6 +1820,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     setTimeout(function () {
       if (!S || !S.battle) return;
       for (var j = 0; j < hits; j++) SFX.crack(0, 0.03 + j * 0.08);
+      if (hits) rumble(1, 0.8, 300 + Math.min(hits, 5) * 80);
       if (!hits) SFX.splash(pan * 0.5, 0.05);
       B.fx.push({ kind: hits ? "hit" : "splash", who: "you", t: performance.now() });
       var msg = !hits ? "The fort's salvo splashes around you. No hits." : "The fort hits you " + (hits === 1 ? "once" : hits + " times") + ". You lose " + res.men + (res.men === 1 ? " man" : " men") + (res.guns ? " and " + res.guns + (res.guns === 1 ? " gun" : " guns") : "") + "." + (res.newStage > res.oldStage ? " " + stageNews(res.newStage, FlagName()) : "") + " " + flagCrew() + " men left.";

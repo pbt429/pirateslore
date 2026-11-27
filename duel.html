@@ -254,6 +254,7 @@ body.touch .keys-only { display: none; }
     </fieldset>
 
     <label class="check"><input type="checkbox" id="voice"> Also speak with the browser's own voice (leave off if your screen reader is running)</label>
+    <label class="check"><input type="checkbox" id="rumble" checked> Controller vibration (for controllers that can vibrate)</label>
 
     <div class="endbox">
       <button class="primary" id="start" type="button">Start the duel</button>
@@ -748,6 +749,33 @@ body.touch .keys-only { display: none; }
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f); f.connect(g); s.start(t, s.loop ? 0 : Math.random() * Math.max(0, 3.8 - dur)); s.stop(t + dur + 0.1);
   }
+
+  // ---------- Controller vibration ----------
+  // Shakes the controller for big moments, if the controller can vibrate and the player left it on.
+  (function () {
+    var box = document.getElementById("rumble");
+    try { if (box && localStorage.getItem("pirates-rumble") === "0") box.checked = false; } catch (e) {}
+    if (box) box.addEventListener("change", function () { try { localStorage.setItem("pirates-rumble", box.checked ? "1" : "0"); } catch (e) {} });
+    var until = 0;
+    window.padRumble = function (strong, weak, ms) {
+      try {
+        if (box ? !box.checked : localStorage.getItem("pirates-rumble") === "0") return;
+        var now = performance.now();
+        if (now < until && strong < 0.8) return;
+        var gps = navigator.getGamepads ? navigator.getGamepads() : [], gp = null;
+        for (var i = 0; i < gps.length; i++) if (gps[i] && gps[i].connected !== false) { gp = gps[i]; break; }
+        if (!gp) return;
+        until = now + ms;
+        if (gp.vibrationActuator && gp.vibrationActuator.playEffect) {
+          gp.vibrationActuator.playEffect("dual-rumble", { startDelay: 0, duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(function () {});
+        } else if (gp.hapticActuators && gp.hapticActuators[0] && gp.hapticActuators[0].pulse) {
+          gp.hapticActuators[0].pulse(Math.max(strong, weak), ms);
+        }
+      } catch (e) {}
+    };
+  })();
+  function rumble(s, w, ms) { if (window.padRumble) window.padRumble(s, w, ms); }
+
   var SFX = {
     step: function (pan, vol) { noise(0.09, pan, vol || 0.25, "lowpass", 900, 300, 1); tone(110, 0.08, pan, (vol || 0.25) * 0.6, "sine"); },
     whoosh: function (pan) { noise(0.32, pan, 0.35, "bandpass", 500, 2600, 1.4); },
@@ -969,7 +997,7 @@ body.touch .keys-only { display: none; }
     }
     var dmg = MOVES[a.type].dmg * S.weapon.dmg;
     if (caught) { f.act = null; f.busy = clock + 500; f.think = clock + 600; }
-    f.hp -= dmg; f.flash = clock + 250; SFX.hit(foePan());
+    f.hp -= dmg; f.flash = clock + 250; SFX.hit(foePan()); rumble(0.4, 0.7, 180);
     var yielded = shiftMorale(y, f);
     if (f.hp <= 0) { finish("won"); return; }
     if (yielded) { finish("won"); return; }
@@ -985,7 +1013,7 @@ body.touch .keys-only { display: none; }
     var rest = rand(S.level.rest[0], S.level.rest[1]) * (S.slow > 1 ? 1 + (S.slow - 1) * 0.5 : 1);
     if (d > reach + 0.01) { SFX.miss(foePan()); say("He swings short."); f.busy = clock + 300; f.think = clock + rest; return; }
     if (y.parry && clock <= y.parry.until && y.parry.h === a.h) {
-      SFX.clash(foePan());
+      SFX.clash(foePan()); rumble(0.2, 0.9, 120);
       var open = 900 * (S.slow || 1);
       f.opening = clock + open; f.busy = clock + open; f.think = clock + open + rest * 0.5;
       setTimeout(SFX.opening, 160);
@@ -995,7 +1023,7 @@ body.touch .keys-only { display: none; }
     }
     if (S.mode === "train") { trainResult(a, false, rest); return; }
     var dmg = MOVES[a.type].dmg * S.level.hurt;
-    y.hp -= dmg; y.flash = clock + 250; SFX.hit(-0.1);
+    y.hp -= dmg; y.flash = clock + 250; SFX.hit(-0.1); rumble(1, 0.8, 350);
     f.busy = clock + 350; f.think = clock + rest;
     var yielded = shiftMorale(f, y);
     if (y.hp <= 0 || yielded) { finish("lost"); return; }
