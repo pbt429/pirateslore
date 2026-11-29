@@ -992,7 +992,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   function townCheck() {
     if (S.menu) return;
     var nt = nearestTown(S.x, S.y);
-    if (S.townCooldown && (nt.t.name !== S.townCooldown || nt.d > 0.35)) S.townCooldown = null;
+    if (S.townCooldown && (nt.t.name !== S.townCooldown || nt.d > 0.25)) S.townCooldown = null;
     if (nt.d < 0.22 && nt.t.name !== S.townCooldown && S.speed > 0) arriveTown(nt.t);
   }
   function arriveTown(t) {
@@ -3295,7 +3295,13 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       SFX.beacon(adiff(bearing(S.x, S.y, S.dest.x, S.dest.y), S.heading));
       S.beaconAt = performance.now() + 1800;
     }
-    if (d < 0.22 && S.townCooldown === S.dest.name) { sayQuiet("Arrived at " + S.dest.name + "."); S.dest = null; S.beacon = false; }
+    if (d < 0.22 && S.townCooldown === S.dest.name) {
+      var there = S.dest; S.dest = null; S.beacon = false;
+      // You sailed here on purpose, so open the harbor even if you only just left it.
+      if (S.speed > 0 && !S.menu && !S.battle && !S.trek && !S.inTown) { S.townCooldown = null; arriveTown(there); }
+      else sayQuiet("Arrived at " + there.name + ".");
+      return;
+    }
   }
 
   // ---------- Reports ----------
