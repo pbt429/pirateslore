@@ -254,6 +254,8 @@ body.touch .keys-only { display: none; }
     </fieldset>
 
     <label class="check"><input type="checkbox" id="voice"> Also speak with the browser's own voice (leave off if your screen reader is running)</label>
+    <label class="check">Background sounds <select id="amb-level"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></label>
+    <label class="check">Character voices <select id="cv-level"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></label>
     <label class="check"><input type="checkbox" id="rumble" checked> Controller vibration (for controllers that can vibrate)</label>
 
     <div class="endbox">
@@ -399,6 +401,8 @@ body.touch .keys-only { display: none; }
           <dt>L</dt><dd>Listen to the three warning bells, named</dd>
           <dt>P</dt><dd>Pause or resume</dd>
           <dt>M</dt><dd>Sound on or off</dd>
+          <dt>Shift M</dt><dd>Background sounds: off, low, medium or high</dd>
+          <dt>Shift V</dt><dd>Character voices: off, low, medium or high</dd>
           <dt>Enter</dt><dd>Fight again after a duel ends</dd>
           <dt>S</dt><dd>After you win, set sail in the Swallow</dd>
         </dl>
@@ -409,6 +413,8 @@ body.touch .keys-only { display: none; }
   </section>
 </main>
 
+<script src="ambience.js"></script>
+<script src="voices.js"></script>
 <script>
 (function () {
   "use strict";
@@ -656,6 +662,15 @@ body.touch .keys-only { display: none; }
     if (v) { var el = document.querySelector('input[name="' + n + '"][value="' + v + '"]'); if (el) el.checked = true; }
   });
   if (store("duel-voice") === "1") $("voice").checked = true;
+  (function () { var sel = $("amb-level"); if (!sel) return; var v = store("pl-amb"); sel.value = v === null ? "2" : v;
+    sel.addEventListener("change", function () { store("pl-amb", sel.value); if (AMB) AMB.setLevel(parseInt(sel.value, 10)); }); })();
+  // Character voices: Off, Low, Medium or High. Shift V cycles them.
+  var CV_VOL = [0, 0.45, 0.7, 1];
+  function cvLevel() { if (!window.PLVoice || !PLVoice.on()) return 0; var v = PLVoice.volume(); return v < 0.55 ? 1 : v < 0.85 ? 2 : 3; }
+  function cvSet(i) { if (!window.PLVoice) return; if (!i) PLVoice.setOn(false); else { PLVoice.setOn(true); PLVoice.setVolume(CV_VOL[i]); } if ($("cv-level")) $("cv-level").value = String(i); }
+  (function () { var sel = $("cv-level"); if (!sel) return; if (!window.PLVoice) { sel.parentNode.hidden = true; return; } sel.value = String(cvLevel());
+    sel.addEventListener("change", function () { cvSet(parseInt(sel.value, 10)); }); })();
+  function cvCycle() { if (!window.PLVoice) return; var i = (cvLevel() + 1) % 4; cvSet(i); say("Character voices " + ["off", "low", "medium", "high"][i] + "."); }
   function eraRules(announce) {
     var dutch = ((document.querySelector('input[name="nation"]:checked') || {}).value === "dutch");
     var e1560 = $("era-1560");
@@ -689,8 +704,63 @@ body.touch .keys-only { display: none; }
 
   // ---------- Speech ----------
   var lastSpoken = "";
+  // Recorded character voices. cue() queues lines; the next say() plays them, then speaks the rest.
+  var CUEQ = [];
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function cue() {
+    if (!window.PLVoice) return;
+    for (var i = 0; i < arguments.length; i++) {
+      var c = arguments[i]; if (Array.isArray(c)) c = c[Math.floor(Math.random() * c.length)];
+      if (c && PLVoice.has(c) && CUEQ.indexOf(c) < 0) CUEQ.push(c);
+    }
+  }
+  function sometimes(p) { return Math.random() < p; }
+  // While a character speaks, messages from the game wait their turn. A key you press cuts in.
+  var LASTINPUT = 0, PENDING = [];
+  window.addEventListener("keydown", function () { LASTINPUT = performance.now(); }, true);
+  window.addEventListener("pointerdown", function () { LASTINPUT = performance.now(); }, true);
+  function userAct() { return performance.now() - LASTINPUT < 80; }
+  function cvFem() {
+    try { if (BOARD) { var c = JSON.parse(localStorage.getItem("pirates-career") || "{}"); if (c.gender) return c.gender === "female"; } } catch (e) {}
+    return gender() === "female";
+  }
+  function capLine(n) { return "CAP-" + (cvFem() ? "F" : "M") + "-" + pad2(n); }
+  function cvLegend() { return BOARD && BOARD.kind === "legendary pirate"; }
+  // Opening words before the fight. The foe waits until they are spoken.
+  function cvStart() {
+    if (!window.PLVoice || !PLVoice.on() || !S) return;
+    if (S.mode === "train") cue("TOM-01");
+    else if (!BOARD) cue("RAM-01");
+    else if (cvLegend()) cue(cvFem() ? "KES-03" : "GRM-03");
+    else if (BOARD.who === "spaniard") cue("RIV-01");
+    else if (BOARD.who === "guard") cue("GRD-02");
+    else if (BOARD.who === "mutiny") cue("CRW-03");
+    else if (BOARD.who === "defend") cue("ENE-04");
+    else if (BOARD.who === "attack") cue(capLine(11));
+    var ms = PLVoice.secs(CUEQ) * 1000;
+    if (ms && S.foe) S.foe.think += ms + 300;
+  }
+  // Last words when a fight ends.
+  function cvEnd(how) {
+    if (!BOARD) { if (how === "won") cue("RAM-05"); else if (how === "lost") cue("RAM-02"); return; }
+    if (cvLegend()) { cue(how === "won" ? (cvFem() ? "KES-05" : "GRM-05") : (cvFem() ? "KES-04" : "GRM-04")); return; }
+    if (BOARD.who === "spaniard") { if (how === "won") cue(sometimes(0.5) ? "RIV-04" : "RIV-05"); else cue("RIV-02"); return; }
+    if (BOARD.who === "mutiny") { if (how === "won") cue("CRW-01"); return; }
+    if (BOARD.who === "guard") return;
+    if (how === "won") cue(BOARD.who === "defend" ? "CRW-02" : "ENE-03");
+  }
   function say(text) {
     lastSpoken = text;
+    var q = CUEQ; CUEQ = [];
+    if (window.PLVoice) {
+      if (q.length && PLVoice.on() && typeof text === "string") { PENDING = []; var rest = PLVoice.strip(text, q); PLVoice.play(q, function () { var all = [rest].concat(PENDING).join(" "); PENDING = []; sayNow(all); }, AMB); return; }
+      if (PLVoice.playing() && !userAct() && typeof text === "string") { PENDING.push(text); return; }
+      PLVoice.stop(); PENDING = [];
+    }
+    sayNow(text);
+  }
+  function sayNow(text) {
+    if (AMB) AMB.duck(text);
     var el = arena.hidden ? $("setup-say") : announceEl;
     el.textContent = "";
     setTimeout(function () { el.textContent = text; }, 20);
@@ -708,13 +778,16 @@ body.touch .keys-only { display: none; }
   }
 
   // ---------- Sound (all made in the browser, nothing to download) ----------
-  var ac = null, master = null, soundOn = true, seaGain = null;
+  var ac = null, master = null, soundOn = true, seaGain = null, AMB = null;
+  // Where this fight happens decides the background sounds
+  function duelPlace() { var w = BOARD && BOARD.who; return w === "spaniard" ? "duel_tavern" : (w === "landtown" || w === "guard" || w === "silver") ? "duel_town" : "duel_deck"; }
   function audioInit() {
     if (ac) { if (ac.state === "suspended") ac.resume(); return; }
     try {
       ac = new (window.AudioContext || window.webkitAudioContext)();
       master = ac.createGain(); master.gain.value = 0.8; master.connect(ac.destination);
       startSea();
+      try { if (window.PLAmbience) { AMB = PLAmbience.create(ac, master); AMB.setPlace(duelPlace()); AMB.setOn(false); } } catch (e2) { AMB = null; }
     } catch (e) { ac = null; }
   }
   function out(pan) {
@@ -808,7 +881,11 @@ body.touch .keys-only { display: none; }
     lfo.connect(lg); lg.connect(seaGain.gain);
     s.connect(f); f.connect(seaGain); seaGain.connect(master); s.start(); lfo.start();
   }
-  function sea(on) { if (seaGain) seaGain.gain.setTargetAtTime(on && soundOn ? 0.045 : 0, ac.currentTime, 0.6); }
+  function sea(on) {
+    var deck = duelPlace() === "duel_deck";
+    if (seaGain) seaGain.gain.setTargetAtTime(on && soundOn && deck ? 0.045 : 0, ac.currentTime, 0.6);
+    if (AMB) { AMB.setPlace(duelPlace()); AMB.setOn(soundOn && (on || !!(S && S.over))); }
+  }
 
   // ---------- State ----------
   var S = null, clock = 0, last = 0, running = false;
@@ -951,7 +1028,7 @@ body.touch .keys-only { display: none; }
   $("ctl-close").addEventListener("click", closeControls);
   function help() {
     if (TOUCH) { openControls(); return; }
-    say("Q A Z thrust high, middle, low. W S X slash. E D C parry. R F V parry and step back. Arrows step. Space status. L bells. P pause. M sound.");
+    say("Q A Z thrust high, middle, low. W S X slash. E D C parry. R F V parry and step back. Arrows step. Space status. L bells. P pause. M sound. Shift M background sounds. Shift V character voices.");
   }
   function togglePause() {
     if (!S || S.over) return;
@@ -976,7 +1053,7 @@ body.touch .keys-only { display: none; }
     if (S.mode === "train") {
       var caughtT = f.act && !f.act.resolved;
       if (caughtT) { f.act = null; f.busy = clock + 500; f.think = clock + 1400; S.train.called = false; }
-      f.flash = clock + 250; SFX.hit(foePan());
+      f.flash = clock + 250; SFX.hit(foePan()); if (AMB) AMB.react("gasp");
       say(f.opening > clock ? "Good riposte! " + HNAME[a.h] + " " + a.type + "." : caughtT ? "Ha! You caught me mid swing." : "Good hit, " + HNAME[a.h] + " " + a.type + ".");
       return;
     }
@@ -997,7 +1074,7 @@ body.touch .keys-only { display: none; }
     }
     var dmg = MOVES[a.type].dmg * S.weapon.dmg;
     if (caught) { f.act = null; f.busy = clock + 500; f.think = clock + 600; }
-    f.hp -= dmg; f.flash = clock + 250; SFX.hit(foePan()); rumble(0.4, 0.7, 180);
+    f.hp -= dmg; f.flash = clock + 250; SFX.hit(foePan()); if (AMB) AMB.react("gasp"); rumble(0.4, 0.7, 180);
     var yielded = shiftMorale(y, f);
     if (f.hp <= 0) { finish("won"); return; }
     if (yielded) { finish("won"); return; }
@@ -1023,7 +1100,7 @@ body.touch .keys-only { display: none; }
     }
     if (S.mode === "train") { trainResult(a, false, rest); return; }
     var dmg = MOVES[a.type].dmg * S.level.hurt;
-    y.hp -= dmg; y.flash = clock + 250; SFX.hit(-0.1); rumble(1, 0.8, 350);
+    y.hp -= dmg; y.flash = clock + 250; SFX.hit(-0.1); if (AMB) AMB.react("gasp"); rumble(1, 0.8, 350);
     f.busy = clock + 350; f.think = clock + rest;
     var yielded = shiftMorale(f, y);
     if (y.hp <= 0 || yielded) { finish("lost"); return; }
@@ -1140,6 +1217,7 @@ body.touch .keys-only { display: none; }
       text = "Old Tom lowers his blade and grins. You read every blow, " + S.name + ". You're ready for " + foeName() + ". Press Enter to face him now.";
       $("again").textContent = "Face " + foeName() + " now";
       $("again-train").hidden = false;
+      cue("TOM-05");
       $("endbox").hidden = false; endStop(text); return;
     }
     if (BOARD) {
@@ -1157,6 +1235,7 @@ body.touch .keys-only { display: none; }
       $("again").hidden = true; $("change").hidden = true;
       $("back-aboard").href = returnLink(res); $("back-aboard").hidden = false;
       BOARD.result = res;
+      cvEnd(how);
       $("endbox").hidden = false; endStop(text); return;
     }
     if (how === "won") {
@@ -1172,6 +1251,7 @@ body.touch .keys-only { display: none; }
       SFX.groan();
       text = "You leap the rail and swim for the docks. You live, but no crew will follow you now. Your choices: Fight again, or Change your choices. Up and down to pick, then A or Enter.";
     }
+    cvEnd(how);
     $("endbox").hidden = false;
     endStop(text);
   }
@@ -1401,6 +1481,8 @@ body.touch .keys-only { display: none; }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     audioInit();
     if (e.code === "KeyH") { e.preventDefault(); help(); return; }
+    if (e.code === "KeyV" && e.shiftKey) { e.preventDefault(); cvCycle(); return; }
+    if (e.code === "KeyM" && e.shiftKey) { e.preventDefault(); if (AMB) { AMB.cycle(); if ($("amb-level")) $("amb-level").value = String(AMB.level()); say("Background sounds " + AMB.levelName() + "."); } return; }
     if (e.code === "KeyM") { e.preventDefault(); soundOn = !soundOn; sea(soundOn && S && !S.over && !S.paused); say(soundOn ? "Sound on." : "Sound off."); return; }
     if (e.code === "KeyS" && S && S.over === "won" && !BOARD) { e.preventDefault(); say("Setting sail."); setTimeout(function () { location.href = sailLink(); }, 400); return; }
     if ((e.code === "Enter" || e.code === "NumpadEnter") && BOARD && BOARD.result && S && S.over && endReady()) { e.preventDefault(); say("Back to your ship."); setTimeout(function () { location.href = returnLink(BOARD.result); }, 300); return; }
@@ -1429,6 +1511,7 @@ body.touch .keys-only { display: none; }
     var firstPad = arena.querySelector('button[data-a="parry"][data-h="mid"]');
     if (TOUCH && firstPad) { firstPad.focus(); try { firstPad.scrollIntoView({ block: "center" }); } catch (e) {} }
     else game.focus();
+    cvStart();
     if (S.mode === "train") say("Old Tom faces you " + pacesText(dist()) + " to your right. Steady, " + S.name + ". Lesson one. I'll tell you every blow before I swing. Parry at the height I name, then strike back. No real wounds here, lad.");
     else if (BOARD) say("En garde, " + S.name + "! " + BOARD.captainTitle.charAt(0).toUpperCase() + BOARD.captainTitle.slice(1) + " stands " + pacesText(dist()) + " to your right, cutlass drawn. Your morale is " + S.you.morale + ", his is " + S.foe.morale + ". " + tx("Right Arrow steps toward him. H for keys.", "You are on Parry middle."));
     else say("En garde, " + S.name + "! " + S.foeName + " stands " + pacesText(dist()) + " to your right, cutlass drawn. " + tx("Right Arrow steps toward him. H for keys.", "You are on Parry middle."));

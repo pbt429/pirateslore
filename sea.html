@@ -136,6 +136,8 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       <p class="note">Leave it blank and the crew will call you Captain.</p>
     </div>
     <label class="check"><input type="checkbox" id="voice"> Also speak with the browser's own voice (leave off if your screen reader is running)</label>
+    <label class="check">Background sounds <select id="amb-level"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></label>
+    <label class="check">Character voices <select id="cv-level"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></label>
     <label class="check"><input type="checkbox" id="rumble" checked> Controller vibration (for controllers that can vibrate)</label>
     <p class="sr" id="setup-say" aria-live="assertive" aria-atomic="true"></p>
     <div class="startrow">
@@ -332,6 +334,8 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
           <dt>1 to 4, or Up, Down and Enter</dt><dd>Choose when a ship or town asks for a decision</dd>
           <dt>H</dt><dd>Hear the keys</dd>
           <dt>M</dt><dd>Sound on or off</dd>
+          <dt>Shift M</dt><dd>Background sounds: off, low, medium or high</dd>
+          <dt>Shift V</dt><dd>Character voices: off, low, medium or high</dd>
         </dl>
       </div>
     </div>
@@ -341,6 +345,8 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
 </main>
 
 <script src="art.js"></script>
+<script src="ambience.js"></script>
+<script src="voices.js"></script>
 <script src="art-scenes.js"></script>
 <script>
 (function () {
@@ -517,9 +523,55 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     [/Press T again for the next nearest/g, "Tap Destination again for the next nearest"],
     [/Press P to sail on/g, "Tap Pause to sail on"]
   ];
+  // Recorded character voices. cue() queues lines; the next say() plays them, then speaks the rest.
+  var CUEQ = [];
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function cue() {
+    if (!window.PLVoice) return;
+    for (var i = 0; i < arguments.length; i++) {
+      var c = arguments[i]; if (Array.isArray(c)) c = c[Math.floor(Math.random() * c.length)];
+      if (c && PLVoice.has(c) && CUEQ.indexOf(c) < 0) CUEQ.push(c);
+    }
+  }
+  function sometimes(p) { return Math.random() < p; }
+  // While a character speaks, messages from the game wait their turn. A key you press cuts in.
+  var LASTINPUT = 0, PENDING = [];
+  window.addEventListener("keydown", function () { LASTINPUT = performance.now(); }, true);
+  window.addEventListener("pointerdown", function () { LASTINPUT = performance.now(); }, true);
+  function userAct() { return performance.now() - LASTINPUT < 80; }
+  function capLine(n) { return "CAP-" + (fem() ? "F" : "M") + "-" + pad2(n); }
+  function kidLine(n) { return (fem() ? "SON-" : "DAU-") + pad2(n); }
+  var GOV_CODE = { English: "EN", Spanish: "ES", French: "FR", Dutch: "NL" };
+  var GOV_KEYS = {
+    EN: { welcome: 1, service: [2, 3], done: 4, serve: 5, pay: 6, door: 7, good: 8, misjudged: 9, nothing: 10, devil: 11, late: 12 },
+    ES: { welcome: 1, service: 2, dare: 3, serve: 4, pay: 5, door: 6, good: 7, nothing: 8 },
+    FR: { welcome: 1, service: 2, done: 3, serve: 4, pay: 5, door: 6, good: 7, nothing: 8 },
+    NL: { welcome: 1, service: 2, done: 3, serve: 4, pay: 5, door: 6, good: 7, nothing: 8 } };
+  function govLine(t, k) {
+    var n = GOV_CODE[t.n]; if (!n) return null;
+    var m = GOV_KEYS[n][k] || { guards: 20, nerve: 21, hunts: 22 }[k]; if (!m) return null;
+    if (Array.isArray(m)) m = m[Math.floor(Math.random() * m.length)];
+    return "GOV-" + n + "-" + pad2(m);
+  }
+  var EXP_CODE = { hawkins: "HAW", drake: "DRK", heyn: "HEY", lolonnais: "OLO", morgan: "MOR", pointis: "PNT" };
+  function expLine(part) { var e = CAREER.expedition; return e && EXP_CODE[e.id] ? "EXP-" + EXP_CODE[e.id] + "-" + part : null; }
+  // A quiet message that a character says first, when voices are on.
+  function sayQuietCue(code, text) { if (window.PLVoice && PLVoice.on() && PLVoice.has(code)) PLVoice.play([code], function () { sayQuiet(text); }, AMB); else sayQuiet(text); }
+  // Wait for queued voices before leaving for the duel page.
+  function cueWait() { return window.PLVoice && PLVoice.on() ? PLVoice.secs(CUEQ) * 1000 : 0; }
   function say(text) {
     if (TOUCH && !window.PADUSED && typeof text === "string") TOUCH_WORDS.forEach(function (w) { text = text.replace(w[0], w[1]); });
     lastSpoken = text;
+    var q = CUEQ; CUEQ = [];
+    if (window.PLVoice) {
+      if (q.length && PLVoice.on() && typeof text === "string") { PENDING = []; var rest = PLVoice.strip(text, q); PLVoice.play(q, function () { var all = [rest].concat(PENDING).join(" "); PENDING = []; sayNow(all); }, AMB); return; }
+      if (PLVoice.playing() && !userAct() && typeof text === "string") { PENDING.push(text); return; }
+      PLVoice.stop(); PENDING = [];
+    }
+    sayNow(text);
+  }
+  function sayNow(text) {
+    if (AMB) AMB.duck(text);
     var el = !$("sea").hidden ? announceEl : !$("setup").hidden ? $("setup-say") : $("global-say");
     el.textContent = "";
     setTimeout(function () { el.textContent = text; }, 20);
@@ -531,6 +583,15 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
   if (store("sea-name")) $("cap-name").value = store("sea-name");
   if (store("sea-voice") === "1") $("voice").checked = true;
+  (function () { var sel = $("amb-level"); if (!sel) return; var v = store("pl-amb"); sel.value = v === null ? "2" : v;
+    sel.addEventListener("change", function () { store("pl-amb", sel.value); if (AMB) AMB.setLevel(parseInt(sel.value, 10)); }); })();
+  // Character voices: Off, Low, Medium or High. Shift V cycles them.
+  var CV_VOL = [0, 0.45, 0.7, 1];
+  function cvLevel() { if (!window.PLVoice || !PLVoice.on()) return 0; var v = PLVoice.volume(); return v < 0.55 ? 1 : v < 0.85 ? 2 : 3; }
+  function cvSet(i) { if (!window.PLVoice) return; if (!i) PLVoice.setOn(false); else { PLVoice.setOn(true); PLVoice.setVolume(CV_VOL[i]); } if ($("cv-level")) $("cv-level").value = String(i); }
+  (function () { var sel = $("cv-level"); if (!sel) return; if (!window.PLVoice) { sel.parentNode.hidden = true; return; } sel.value = String(cvLevel());
+    sel.addEventListener("change", function () { cvSet(parseInt(sel.value, 10)); }); })();
+  function cvCycle() { if (!window.PLVoice) return; var i = (cvLevel() + 1) % 4; cvSet(i); say("Character voices " + ["off", "low", "medium", "high"][i] + "."); }
 
 
   // ---------- Controller vibration ----------
@@ -560,13 +621,14 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   function rumble(s, w, ms) { if (window.padRumble) window.padRumble(s, w, ms); }
 
   // ---------- Sound ----------
-  var ac = null, master = null, soundOn = true, bed = {};
+  var ac = null, master = null, soundOn = true, bed = {}, AMB = null;
   function audioInit() {
     if (ac) { if (ac.state === "suspended") ac.resume(); return; }
     try {
       ac = new (window.AudioContext || window.webkitAudioContext)();
       master = ac.createGain(); master.gain.value = 0.85; master.connect(ac.destination);
       buildBed();
+      try { if (window.PLAmbience) AMB = PLAmbience.create(ac, master); } catch (e2) { AMB = null; }
     } catch (e) { ac = null; }
   }
   function noiseBuffer(sec) {
@@ -908,15 +970,15 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     var near = scanLand(S.x, S.y, 1.2);
     S.surf = near[0] || null;
     if (S.surf) {
-      var rel = adiff(S.surf.brg, S.heading), lvl = Math.max(0, 1 - S.surf.d / 1.2);
+      var rel = adiff(S.surf.brg, S.heading), lvl = Math.max(0, 1 - S.surf.d / 1.2); S.coast = lvl;
       setLevel(bed.surf, 0.12 * lvl * lvl, relPan(rel));
-    } else setLevel(bed.surf, 0);
+    } else { setLevel(bed.surf, 0); S.coast = 0; }
     // Warn once about land ahead.
     near.forEach(function (n) {
       var rel = adiff(n.brg, S.heading);
       if (Math.abs(rel) <= 30 && n.d < 0.55 && S.speed > 0) {
         var key = n.name, prev = S.landWarn[key];
-        if (!prev || S.hours - prev > 12) { S.landWarn[key] = S.hours; sayQuiet("Land ahead. " + cap(n.name) + ", " + leagues(n.d) + "."); }
+        if (!prev || S.hours - prev > 12) { S.landWarn[key] = S.hours; sayQuietCue(sometimes(0.3) ? "QM-06" : "", "Land ahead. " + cap(n.name) + ", " + leagues(n.d) + "."); }
       }
     });
   }
@@ -1044,6 +1106,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     if (s.T.role === "treasure") title += " She rides low in the water. Treasure, perhaps.";
     if (s.notorious && S.mission) title = "She flies the black flag. It's " + S.mission.ship + ", the ship of the notorious " + S.mission.who + ", " + relPhrase(rel) + ", " + leagues(d) + ", and she's coming for you!";
     if (s.fleet) title = "The Spanish Treasure Fleet, " + relPhrase(rel) + ", " + leagues(d) + ". A war galleon of 30 guns guards the treasure galleons. Beat the escort and the treasure is yours.";
+    if (s.fe === "legend") cue(fem() ? "KES-01" : "GRM-01"); else if (!s.fleet && sometimes(0.5)) cue("QM-04");
     openMenu(title, [
       { label: "Sail away", fn: function () { s.dismissed = true; say(s.chasing ? "You bear away. She's still coming. Put the wind on your quarter and run." : "You bear away and leave her to her business."); } },
       { label: "Close and hail her for news", fn: function () { hail(s); } },
@@ -1061,6 +1124,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     s.dismissed = true;
     var line = Math.random() < 0.35 ? treasureLine() : newsLine();
     S.log = (S.log || []); S.log.push(line);
+    if (sometimes(0.5)) cue("ENE-02");
     say("Her " + n + " captain calls across the water. \"" + line + "\"");
   }
   function attack(s) {
@@ -1136,6 +1200,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     var intro = how === "attack" ? "Battle stations! You run up your colors and close on the " + s.T.kind + ". "
       : how === "hunted" ? "She answers with a shot across your bow, and runs out her guns. Battle stations! "
       : "The " + s.T.kind + " has caught you. Battle stations! ";
+    if (s && s.fe === "legend") cue(fem() ? "KES-02" : "GRM-02"); else if (how === "attack") cue(capLine(sometimes(0.5) ? 10 : 6)); else cue("ENE-01");
     say(intro + standNote.replace(/^ /, "") + (standNote ? " " : "") + "She is " + relPhrase(rel) + ", " + yards(d) + ". " + B.foe.crew + " men and " + B.foe.guns + " guns against your " + S.crew + " men and " + S.guns + " guns. Battle sails are set. Space fires a broadside, E tells you where she is, S reports on both ships. " + (inArc(rel) ? "Your " + sideName(rel) + " guns already bear." : turnAdvice(rel)));
   }
 
@@ -1353,7 +1418,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       case "KeyW": say("The wind is from the " + pointName(S.wind.from) + ", " + windStrName(S.wind.str) + ". " + bestHeadings()); return;
       case "KeyR": say(lastSpoken); return;
       case "KeyP": S.paused = !S.paused; say(S.paused ? "Battle paused. Press P to fight on." : "Fight on!"); seaBed(); return;
-      case "KeyH": say("Battle keys. Left and Right Arrows turn. Up Arrow full sail, Down Arrow battle sails. Space fires a broadside from the side facing her. E where she is and how to bring your guns to bear. S both ships. W wind. P pause. R repeat. M sound. Sail into her to board. Sail 1000 yards away to escape."); return;
+      case "KeyH": say("Battle keys. Left and Right Arrows turn. Up Arrow full sail, Down Arrow battle sails. Space fires a broadside from the side facing her. E where she is and how to bring your guns to bear. S both ships. W wind. P pause. R repeat. M sound. Shift M background sounds. Sail into her to board. Sail 1000 yards away to escape."); return;
       case "KeyM": soundOn = !soundOn; seaBed(); say(soundOn ? "Sound on." : "Sound off."); return;
     }
   }
@@ -1394,6 +1459,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   function victory(how, lost) {
     var B = S.battle, F = B.foe;
     SFX.cheer();
+    cue(B.ship && B.ship.fe === "legend" ? (fem() ? "KES-05" : "GRM-05") : sometimes(0.5) ? "ENE-03" : pick(["CRW-01", "CRW-02"]));
     var txt = capture({ kind: B.kind, nat: B.nat, crew: F.crew, guns: F.guns, dmg: F.dmg }, 0, "struck");
     endBattle("She strikes her colors! The " + (B.ship && B.ship.fleet ? "escort" : B.kind) + " surrenders. " + txt + (B.ship && B.ship.fleet ? takeFleet() : "") + (B.ship && B.ship.notorious ? pirateBeaten() : ""));
   }
@@ -1675,8 +1741,9 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     };
     saveVoyage();
     $("battle").hidden = true;
+    cue(who === "defend" ? "QM-07" : capLine(9)); var wait = cueWait();
     say(who === "defend" ? "She runs alongside and her grappling hooks bite! Her crew pours over your rail, and " + cp[1] + " comes for you. Win this fight or lose everything!" : "The ships crash together and grappling hooks fly! Your men swarm aboard her, and " + cp[1] + " draws his sword. To the duel!");
-    setTimeout(function () { location.href = "duel.html#board=" + encodeURIComponent(JSON.stringify(data)); }, 2200);
+    setTimeout(function () { location.href = "duel.html#board=" + encodeURIComponent(JSON.stringify(data)); }, 2200 + wait);
   }
   function applyBoarding(r, b) {
     var lostMen;
@@ -2020,6 +2087,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     if (S.townMode === "land" || (S.townMode === "sneak" && S.landTown === t.name)) { S.townMode = null; S.landTown = null; marchBack(t, "You leave " + t.name + ". "); return; }
     S.townMode = null; S.scene = null;
     S.inTown = null; S.townCooldown = t.name; saveVoyage();
+    if (sometimes(0.5)) cue(capLine(4));
     say("You row back out to " + flagName() + ". Raise sail when you're ready. Up Arrow raises sail.");
   }
 
@@ -2027,15 +2095,16 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   function governor(t) {
     setScene("governor", t);
     var o = S.nat[t.n], gname = governorOf(t), back = function (txt) { governor2(t, txt); };
-    if (o.st < 0 && !(o.st === -1)) { townMenu(t, "The guards at the mansion turn you away. The " + t.n + " count you as an enemy. "); return; }
+    if (o.st < 0 && !(o.st === -1)) { cue(govLine(t, t.n === "Spanish" && sometimes(0.5) ? "dare" : "guards")); townMenu(t, "The guards at the mansion turn you away. The " + t.n + " count you as an enemy. "); return; }
     var since = daysSince(lastVisit(t, "gov"));
     var lead = "You are shown in to see the governor, " + gname + ". ";
     if (since < 20) lead = gname + " sees you again, though he is a busy man. ";
+    else { if (sometimes(0.2)) cue(capLine(19)); cue(govLine(t, "welcome")); }
     markVisit(t, "gov");
     // Rewards for deeds done under his flag
     var rew = "";
     if ((o.marque || o.rank) && o.deeds >= (o.rank + 1) * 2 && o.st >= 0) {
-      o.deeds = 0; o.rank = Math.min(9, o.rank + 1);
+      o.deeds = 0; o.rank = Math.min(9, o.rank + 1); cue(govLine(t, "service"));
       var acres = o.rank * 100 + irand(0, 50) * 2; o.land += acres;
       SFX.cheer();
       logEvent("Named " + RANKS[o.rank] + " by the governor of " + t.name + ", with " + acres + " acres.");
@@ -2056,7 +2125,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     if (o.st === -1) {
       var fee = 500 + fame() * 50;
       opts.push({ label: "Ask for amnesty, " + fee + " pieces of eight", fn: function () {
-        if (S.gold < fee) { governor2(t, "\"Come back when you can pay.\" You don't have " + fee + " pieces of eight. "); return; }
+        if (S.gold < fee) { cue(govLine(t, "pay")); governor2(t, "\"Come back when you can pay.\" You don't have " + fee + " pieces of eight. "); return; }
         S.gold -= fee; o.st = 0; updateRel(); saveVoyage();
         governor2(t, "He signs a pardon for your past deeds against " + nation + ". You are on good terms again, as long as you leave " + t.n + " ships alone. ");
       } });
@@ -2071,7 +2140,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     } else {
       var need = (o.rank + 1) * 2;
       opts.push({ label: "Ask about promotion", fn: function () {
-        governor2(t, o.deeds >= need ? "\"You've done well. Come and see me again soon.\" " : "\"Serve us further against our enemies, and you will be rewarded.\" You need about " + (need - o.deeds) + " more good deeds under " + nation + "'s flag. ");
+        cue(govLine(t, o.deeds >= need ? "done" : "serve")); governor2(t, o.deeds >= need ? "\"You've done well. Come and see me again soon.\" " : "\"Serve us further against our enemies, and you will be rewarded.\" You need about " + (need - o.deeds) + " more good deeds under " + nation + "'s flag. ");
       } });
     }
     // The governor's daughter, or his son for a woman captain
@@ -2083,7 +2152,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       opts.push({ label: "Call on his " + K.kid + ", " + dname, fn: function () { daughterVisit(t, dname); } });
     } else if (spotless) {
       opts.push({ label: "Meet his " + K.kid, fn: function () {
-        S.daughters = S.daughters || {}; S.daughters[dkey] = { met: S.hours, fond: 1 };
+        S.daughters = S.daughters || {}; S.daughters[dkey] = { met: S.hours, fond: 1 }; cue(kidLine(sometimes(0.5) ? 3 : 5));
         governor2(t, "He introduces his " + K.kid + ", " + dname + ". " + K.He + " is charming, and seems to enjoy your tales of the sea. Call on " + K.him + " again on your next visit. ");
       } });
     }
@@ -2095,19 +2164,20 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       opts.unshift({ label: mm.failed ? "Report that you failed" : mm.type === "rescue" ? "Bring his niece home" : "Report the pirate's defeat", fn: function () {
         if (mm.failed) { S.nat[mm.nat].deeds = Math.max(0, S.nat[mm.nat].deeds - 2); S.mission = null; governor2(t, "He hears you out in cold silence. He won't trust you with such work again soon. "); return; }
         var pay = missionPay(t);
-        governor2(t, (mm.type === "rescue" ? "He embraces his niece with tears in his eyes." : "He grins. \"That devil won't trouble us again.\"") + pay + " ");
+        if (mm.type !== "rescue") cue(govLine(t, "devil")); governor2(t, (mm.type === "rescue" ? "He embraces his niece with tears in his eyes." : "He grins. \"That devil won't trouble us again.\"") + pay + " ");
       } });
     } else if (mm && mm.from === t.name && mm.type === "message" && mm.failed) {
-      opts.unshift({ label: "Report that you failed", fn: function () { S.nat[mm.nat].deeds = Math.max(0, S.nat[mm.nat].deeds - 2); S.mission = null; governor2(t, "\"Too late. Much too late.\" He won't trust you with such work again soon. "); } });
+      opts.unshift({ label: "Report that you failed", fn: function () { S.nat[mm.nat].deeds = Math.max(0, S.nat[mm.nat].deeds - 2); S.mission = null; cue(govLine(t, "late")); governor2(t, "\"Too late. Much too late.\" He won't trust you with such work again soon. "); } });
     }
     if (!S.mission && o.st >= 0) opts.push({ label: "Ask if he has any secret work", fn: function () {
-      if (daysSince(lastVisit(t, "mission")) < 30) { governor2(t, "\"Nothing today, Captain. Come back in a month or so.\" "); return; }
+      if (daysSince(lastVisit(t, "mission")) < 30) { cue(govLine(t, "nothing")); governor2(t, "\"Nothing today, Captain. Come back in a month or so.\" "); return; }
       markVisit(t, "mission");
       var nm = Math.random() < 0.7 ? offerMission(t) : null;
       if (!nm) { governor2(t, "\"Not at present. But I'll remember you.\" "); return; }
+      cue(govLine(t, "door"));
       openMenu("A secret mission.", [
-        { label: "Accept", fn: function () { S.mission = nm; logEvent("Accepted a secret mission from the governor of " + t.name + "."); saveVoyage(); governor2(t, "\"Good. I knew I could count on you.\" " + missionText(nm) + " "); } },
-        { label: "Decline", fn: function () { o.deeds = Math.max(0, o.deeds - 1); governor2(t, "He frowns. \"I see. Perhaps I misjudged you.\" "); } }
+        { label: "Accept", fn: function () { S.mission = nm; logEvent("Accepted a secret mission from the governor of " + t.name + "."); saveVoyage(); cue(govLine(t, "good")); governor2(t, "\"Good. I knew I could count on you.\" " + missionText(nm) + " "); } },
+        { label: "Decline", fn: function () { o.deeds = Math.max(0, o.deeds - 1); cue(govLine(t, "misjudged")); governor2(t, "He frowns. \"I see. Perhaps I misjudged you.\" "); } }
       ], { lead: "He closes the door and lowers his voice. " + nm.desc + " ", esc: 1 });
     } });
     opts.push({ label: "Your standing with each nation", fn: function () {
@@ -2121,24 +2191,25 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     var d = S.daughters[t.name], o = S.nat[t.n], K = KIN_WORDS();
     d.fond = Math.min(5, (d.fond || 1) + 1);
     var opts = [
-      { label: "Ask what " + K.he + " has heard", fn: function () { daughterTalk(t, dname, dname + " lowers " + K.his + " voice: " + courtNews(t) + " "); } },
+      { label: "Ask what " + K.he + " has heard", fn: function () { cue(kidLine(9)); daughterTalk(t, dname, dname + " lowers " + K.his + " voice: " + courtNews(t) + " "); } },
       { label: "Propose marriage", fn: function () {
         if (S.wife) { daughterTalk(t, dname, "You are already married. " + dname + " is not amused. "); return; }
-        if (o.rank < 3) { daughterTalk(t, dname, dname + " blushes, but " + K.his + " father would never allow it. You need the rank of Major or better with " + t.n + ". "); return; }
-        if (d.fond < 3) { daughterTalk(t, dname, dname + " says it's too soon. Call on " + K.him + " a few more times. "); return; }
+        if (o.rank < 3) { cue(kidLine(7)); daughterTalk(t, dname, dname + " blushes, but " + K.his + " father would never allow it. You need the rank of Major or better with " + t.n + ". "); return; }
+        if (d.fond < 3) { cue(kidLine(6)); daughterTalk(t, dname, dname + " says it's too soon. Call on " + K.him + " a few more times. "); return; }
         S.wife = { name: dname, town: t.name }; S.stats.married = true; SFX.cheer(); logEvent("Married " + dname + " in " + t.name + "."); saveVoyage();
-        daughterTalk(t, dname, K.He + " says yes! You are married in the cathedral at " + t.name + ", with the whole town looking on. Visit your " + K.spouse + " whenever you're in " + t.name + ", and " + K.he + "'ll tell you the secrets of the court. ");
+        cue(kidLine(8)); daughterTalk(t, dname, K.He + " says yes! You are married in the cathedral at " + t.name + ", with the whole town looking on. Visit your " + K.spouse + " whenever you're in " + t.name + ", and " + K.he + "'ll tell you the secrets of the court. ");
       } },
-      { label: "Say goodbye", fn: function () { governor2(t, "You take your leave of " + dname + ". "); } }
+      { label: "Say goodbye", fn: function () { cue(kidLine(10)); governor2(t, "You take your leave of " + dname + ". "); } }
     ];
+    cue(kidLine(pick([1, 2, 4])));
     openMenu("Calling on " + dname + ".", opts, { lead: dname + " is pleased to see you again. ", esc: 2 });
   }
   function daughterTalk(t, dname, lead) {
     setScene("daughter", t);
     var K = KIN_WORDS();
     openMenu("Calling on " + dname + ".", [
-      { label: "Ask what " + K.he + " has heard", fn: function () { daughterTalk(t, dname, dname + " lowers " + K.his + " voice: " + courtNews(t) + " "); } },
-      { label: "Say goodbye", fn: function () { governor2(t, "You take your leave of " + dname + ". "); } }
+      { label: "Ask what " + K.he + " has heard", fn: function () { cue(kidLine(9)); daughterTalk(t, dname, dname + " lowers " + K.his + " voice: " + courtNews(t) + " "); } },
+      { label: "Say goodbye", fn: function () { cue(kidLine(10)); governor2(t, "You take your leave of " + dname + ". "); } }
     ], { lead: lead, esc: 1 });
   }
   // News a well placed friend would know: the richest weak town nearby, or a damaged fort.
@@ -2157,12 +2228,12 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   // The tavern
   function tavern(t, lead) {
     setScene("tavern", t);
-    var brief = !!lead; lead = lead || "The tavern is loud with sailors, smoke and music. ";
+    var brief = !!lead; if (!lead) { if (sometimes(0.2)) cue(capLine(18)); cue("TAV-01"); } lead = lead || "The tavern is loud with sailors, smoke and music. ";
     var since = daysSince(lastVisit(t, "recruit"));
     var opts = [
       { label: "Recruit sailors", fn: function () {
         if (S.townMode === "sneak") { tavern(t, "You can't recruit while you're hiding your face. Word would get out. "); return; }
-        if (since < 14 && lastVisit(t, "recruit") > -1e8) { tavern(t, "You've already signed up every willing man here. Come back in a couple of weeks. "); return; }
+        if (since < 14 && lastVisit(t, "recruit") > -1e8) { cue("TAV-05"); tavern(t, "You've already signed up every willing man here. Come back in a couple of weeks. "); return; }
         var room = maxCrew() - S.crew;
         if (room <= 0) { tavern(t, "Your ships can't hold any more men. Capture or keep a bigger ship. "); return; }
         var base = [0, 10, 22, 36][townSize(t)] + fame();
@@ -2173,17 +2244,17 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
         var men = Math.max(0, Math.min(room, Math.round(base * mood * rand(0.7, 1.2))));
         markVisit(t, "recruit"); since = 0;
         S.crew += men; if (men) logEvent("Recruited " + men + " men in " + t.name + "."); saveVoyage();
-        tavern(t, men ? men + " sailors sign the articles and join your crew. You now have " + S.crew + " men." + (mood < 0.6 ? (age() > 45 ? " Sailors say you're getting old for a captain." : " Not many were keen. Each man's share of your gold looks small.") : "") + " " : "Nobody wants to sign on. The men here say your strongbox looks thin for so big a crew. ");
+        cue(men ? "TAV-03" : "TAV-05"); tavern(t, men ? men + " sailors sign the articles and join your crew. You now have " + S.crew + " men." + (mood < 0.6 ? (age() > 45 ? " Sailors say you're getting old for a captain." : " Not many were keen. Each man's share of your gold looks small.") : "") + " " : "Nobody wants to sign on. The men here say your strongbox looks thin for so big a crew. ");
       } },
       { label: "Buy the bartender a drink, 5 pieces of eight", fn: function () {
         if (S.gold < 5) { tavern(t, "You can't even pay for a drink. "); return; }
-        S.gold -= 5; tavern(t, "The bartender leans in: \"" + (Math.random() < 0.4 ? treasureLine() : newsLine()) + "\" ");
+        S.gold -= 5; cue("TAV-02"); tavern(t, "The bartender leans in: \"" + (Math.random() < 0.4 ? treasureLine() : newsLine()) + "\" ");
       } },
       { label: "Treat the barmaid, 20 pieces of eight", fn: function () {
         if (S.gold < 20) { tavern(t, "You haven't 20 pieces of eight. "); return; }
         S.gold -= 20; tavern(t, "The barmaid laughs at your stories and tells you what the sailors have been saying: " + (Math.random() < 0.4 ? "\"" + treasureLine() + "\"" : insiderNews(t)) + " ");
       } },
-      { label: "Leave the tavern", fn: function () { townMenu(t, "You step out into the street. "); } }
+      { label: "Leave the tavern", fn: function () { cue("TAV-08"); townMenu(t, "You step out into the street. "); } }
     ];
     // An old pirate with a piece of a treasure map
     var mapKey = t.name + ":" + Math.floor(S.hours / 24 / 30);
@@ -2196,7 +2267,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
         S.gold -= price; if (!S.map) S.map = newTreasure("pirate");
         S.map.pieces++; S.mapSeller[mapKey] = false; logEvent("Bought a piece of a treasure map in " + t.name + ".");
         saveVoyage();
-        tavern(t, "The old pirate takes your gold and hands you a stained scrap of map. " + mapClue(S.map) + " ");
+        cue("OLD-04"); tavern(t, "The old pirate takes your gold and hands you a stained scrap of map. " + mapClue(S.map) + " ");
       } });
     }
     if (spaniardHere(t)) {
@@ -2212,6 +2283,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       return { label: cap(g) + ": buy " + p.buy + ", sell " + sellPrice(t, g) + (have ? ", you have " + have + " tons" : ""), fn: function () { goodMenu(t, g, ""); } };
     });
     opts.push({ label: "Leave the merchant", fn: function () { townMenu(t, "You leave the merchant's warehouse. "); } });
+    if (lead === null || lead === undefined) cue(pick(["MER-01", "MER-02"]));
     openMenu("The merchant in " + t.name + ". You have " + S.gold + " pieces of eight and " + (holdSpace() - holdUsed()) + " tons of free space. Prices are per ton.", opts, { lead: lead || "", esc: opts.length - 1 });
   }
   function goodMenu(t, g, lead) {
@@ -2226,10 +2298,10 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
         goodMenu(t, g, "You buy " + n + " tons of " + g + " for " + n * buy + " pieces of eight. ");
       } else {
         n = Math.min(-n, have);
-        if (!n) { goodMenu(t, g, "You have no " + g + " to sell. "); return; }
+        if (!n) { cue("MER-05"); goodMenu(t, g, "You have no " + g + " to sell. "); return; }
         var got = 0; for (var i = 0; i < n; i++) { got += sellPrice(t, g); priceOf(t, g).sold++; }
         S.gold += got; S.holds[g] = have - n; if (!S.holds[g]) delete S.holds[g]; SFX.loaded();
-        goodMenu(t, g, "You sell " + n + " tons of " + g + " for " + got + " pieces of eight. ");
+        cue("MER-03"); goodMenu(t, g, "You sell " + n + " tons of " + g + " for " + got + " pieces of eight. ");
       }
       saveVoyage();
     }
@@ -2259,7 +2331,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       if (!cost) { shipwright(t, "Every hull is sound. "); return; }
       if (S.gold < cost) { shipwright(t, "You can't afford " + cost + " pieces of eight. Sell some cargo first. "); return; }
       S.gold -= cost; S.dmg = 0; S.fleet.forEach(function (sh) { sh.dmg = 0; }); saveVoyage();
-      shipwright(t, "The shipwright's men work for three days. Every hull and sail is sound again. ");
+      cue("SHP-02"); shipwright(t, "The shipwright's men work for three days. Every hull and sail is sound again. ");
       S.hours += 72;
     } });
     if (S.fleet.length > 1) {
@@ -2272,6 +2344,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       S.guns--; S.gold += 40; saveVoyage(); shipwright(t, "Sold. " + flagName() + " now carries " + S.guns + " guns. ");
     } });
     opts.push({ label: "Leave the shipyard", fn: function () { townMenu(t, "You leave the shipyard. "); } });
+    if (!lead) cue(stageOf(S.dmg, HP()) ? "SHP-01" : pick(["SHP-03", "SHP-04", "SHP-05"]));
     openMenu("The shipwright in " + t.name + ". " + FlagName() + " is " + (stageOf(S.dmg, HP()) ? "damaged, " + STAGES[stageOf(S.dmg, HP())] : "sound") + ".", opts, { lead: lead || "", esc: opts.length - 1, brief: !!lead });
   }
   function shipValue(sh) { var P = PTYPES[sh.kind] || PTYPES.sloop; return Math.round((SHIP_PRICE[sh.kind] || 1000) * Math.max(0.3, 1 - (sh.dmg || 0) / P.hp)); }
@@ -2452,7 +2525,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     var w = moraleWord();
     if (w !== S.lastMorale) {
       var was = S.lastMorale; S.lastMorale = w;
-      if (was && (w === "unhappy" || w === "angry")) sayQuiet(w === "unhappy" ? "The crew is grumbling. They want more gold, or a share of what they've won. Unhappy men desert in port." : "The crew is angry! There is talk of mutiny. Divide the plunder at a bank soon, or win them a rich prize.");
+      if (was && (w === "unhappy" || w === "angry")) sayQuietCue(w === "angry" ? "CRW-03" : "QM-05", w === "unhappy" ? "The crew is grumbling. They want more gold, or a share of what they've won. Unhappy men desert in port." : "The crew is angry! There is talk of mutiny. Divide the plunder at a bank soon, or win them a rich prize.");
     }
     if (w === "angry" && !S.battle && !S.menu) {
       var day = Math.floor(S.hours / 24);
@@ -2464,6 +2537,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     var rebels = Math.max(3, Math.round(S.crew * rand(0.35, 0.55))), loyal = Math.max(1, S.crew - rebels);
     var names = [["Grimes", "the mutineer Ned Grimes"], ["Slade", "the mutineer Jack Slade"], ["Moss", "the mutineer Bosun Moss"], ["Cobb", "the mutineer Will Cobb"]];
     var cp = pick(names);
+    cue("CRW-03");
     goDuel({ captain: cp[0], captainTitle: cp[1], kind: flag().name, colors: "your colors", yourCrew: loyal, theirCrew: rebels, fight: 1.0, who: "mutiny",
       b: { who: "mutiny", rebels: rebels } },
       "Mutiny! " + cap(cp[1]) + " and " + rebels + " angry men come aft with cutlasses drawn. Fight him to stay captain!");
@@ -2475,8 +2549,9 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       v: voyageSnap(), b: d.b };
     saveVoyage();
     SFX.clashes();
+    var wait = cueWait();
     say(line);
-    setTimeout(function () { location.href = "duel.html#board=" + encodeURIComponent(JSON.stringify(data)); }, 2200);
+    setTimeout(function () { location.href = "duel.html#board=" + encodeURIComponent(JSON.stringify(data)); }, 2200 + wait);
   }
 
   // ---------- The bank ----------
@@ -2491,15 +2566,16 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       { label: "Divide the plunder", fn: function () {
         var extra = S.fleet.length - 1, cargo = holdUsed() - (S.holds.food || 0);
         openMenu("Divide the plunder? Your share, as captain and officer, is " + Math.round(cut * 100) + " percent, about " + share + " pieces of eight, banked for good. The backers take a tenth, and the crew splits the rest" + (extra || cargo ? ", along with your " + (extra ? extra + " extra " + (extra === 1 ? "ship" : "ships") : "") + (extra && cargo ? " and " : "") + (cargo ? cargo + " tons of cargo" : "") + ". Sell them first if you want their value in the strongbox" : "") + ". Then the crew scatters, and you refit with your first ship.",
-          [{ label: "Divide now", fn: function () { divide(t); } }, { label: "Not yet", fn: function () { bank(t, ""); } }], { esc: 1 });
+          [{ label: "Divide now", fn: function () { cue(sometimes(0.5) ? capLine(15) : "CRW-02"); divide(t); } }, { label: "Not yet", fn: function () { bank(t, ""); } }], { esc: 1 });
       } },
       { label: "Retire from the sea", fn: function () {
         openMenu("Retire for good? " + (S.gold ? "First the plunder is divided, and your share of " + share + " pieces of eight goes in the bank. " : "") + "Your career ends, and the game scores your life.",
           [{ label: "Retire", fn: function () { if (S.gold) divide(t, true); retire(); } }, { label: "Not yet", fn: function () { bank(t, ""); } }], { esc: 1 });
       } },
       { label: "Your treasure trove", fn: function () { bank(t, "Your banked fortune, safe forever: " + (S.banked || 0) + " pieces of eight. The strongbox aboard holds " + S.gold + ", which still belongs to the whole crew until you divide it. The crew is " + moraleWord() + ". "); } },
-      { label: "Leave the bank", fn: function () { townMenu(t, "You leave the bank. "); } }
+      { label: "Leave the bank", fn: function () { cue("BNK-04"); townMenu(t, "You leave the bank. "); } }
     ];
+    if (lead === undefined) cue("BNK-01");
     openMenu("The bank in " + t.name + ". The crew is " + moraleWord() + ".", opts, { lead: lead === undefined ? "" : lead, esc: 3, brief: !!lead });
   }
   function divide(t, quiet) {
@@ -2573,6 +2649,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     $("r-summary").textContent = "Banked: " + (S.banked || 0) + " pieces of eight. " + (br ? "Highest rank: " + br + ". " : "") + "Land: " + landTotal() + " acres. " + (S.wife ? "Married to " + S.wife.name + ". " : "") + "Ships captured: " + (st.captured || 0) + ". Towns sacked: " + (st.sacked || 0) + ". Pirate quests: " + sc.quests + " of 10." + (sc.quests === 10 ? " You completed all ten great quests! Some say an old map in your sea chest points the way to the Fountain of Youth..." : "");
     SFX.cheer();
     $("r-new").focus();
+    if (expedition && CAREER.expedition) cue(expLine("END"));
     say($("r-why").textContent + " " + $("r-rating").textContent + " Your score is " + sc.total + " points: " + sc.parts.map(function (p) { return p[0] + " " + p[1]; }).join(", ") + ". " + $("r-summary").textContent + " Press Enter on Start a new career.");
   }
 
@@ -2906,6 +2983,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     S.hours += 12;
     if (Math.random() < risk) {
       var cp = pick([["Mendez", "Sergeant Mendez of the watch"], ["Duval", "Sergeant Duval of the watch"], ["Brandt", "Sergeant Brandt of the watch"], ["Cole", "Sergeant Cole of the watch"]]);
+      cue("GRD-04");
       goDuel({ captain: cp[0], captainTitle: cp[1], kind: "town watch", yourCrew: 10, theirCrew: 10, fight: 1.0, who: "guard", place: t.name, b: { who: "guard", town: t.name, land: !!fromLand } },
         "You slip through the gate at dusk with a few men, but a sentry knows your face! \"It's the pirate " + S.name.replace(/^Captain /, "") + "!\" " + cap(cp[1]) + " blocks the street, sword drawn. Fight your way out!");
       return;
@@ -3295,6 +3373,8 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   function key(code, shift) {
     if (!S) return;
     audioInit();
+    if (code === "KeyM" && shift) { ambCycle(); return; }
+    if (code === "KeyV" && shift) { cvCycle(); return; }
     if (S.menu) {
       if (code === "ArrowUp" || code === "ArrowDown") {
         S.menu.sel = (S.menu.sel + (code === "ArrowDown" ? 1 : -1) + S.menu.opts.length) % S.menu.opts.length;
@@ -3357,7 +3437,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
       case "KeyM": soundOn = !soundOn; seaBed(); say(soundOn ? "Sound on." : "Sound off."); return;
     }
   }
-  var HANDLED = /^(Arrow(Left|Right|Up|Down)|Space|Key[WNLTBGFZRPHMESCD]|Enter|NumpadEnter|Escape|Digit[1-9]|Numpad[1-9])$/;
+  var HANDLED = /^(Arrow(Left|Right|Up|Down)|Space|Key[WNLTBGFZRPHMESCDV]|Enter|NumpadEnter|Escape|Digit[1-9]|Numpad[1-9])$/;
   game.addEventListener("keydown", function (e) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (!HANDLED.test(e.code)) return;
@@ -3386,13 +3466,38 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
   });
   document.addEventListener("visibilitychange", function () { if (document.hidden && S && !S.paused) { S.paused = true; seaBed(); } });
 
+  // Which place's background sounds to play, and how much of the open sea to let in
+  var INDOOR = { tavern: 0.08, governor: 0.12, bank: 0.08, merchant: 0.2, cabin: 0.55, daughter: 0.5, harbor: 0.7, shipwright: 0.7, gates: 0.15, sneak: 0.35, land: 0, trek: 0.1, dig: 0.15 };
+  function placeNow() {
+    if (!S) return "sea";
+    if ($("cabin") && !$("cabin").hidden) return "cabin";
+    if (S.battle) return S.battle.fort ? "fort" : "seabattle";
+    if (S.land) return "land";
+    if (S.scene && S.menu) { var k = S.scene.kind; return k === "town" ? (S.townMode === "sneak" ? "sneak" : "harbor") : k; }
+    if (S.trek) return "trek";
+    if (S.inTown) return S.townMode === "sneak" ? "sneak" : S.townMode === "land" ? "gates" : "harbor";
+    if (S.landTrip) return "trek";
+    return "sea";
+  }
   function seaBed() {
     if (!ac || !S) return;
     var on = soundOn && !S.paused;
-    setLevel(bed.sea, on ? 0.05 : 0);
-    setLevel(bed.wind, on ? 0.012 + S.wind.str * 0.03 * (S.sails ? 1 : 0.5) : 0);
-    setLevel(bed.hull, on ? Math.min(0.08, S.speed * 0.008) : 0);
-    if (!on) setLevel(bed.surf, 0);
+    var place = placeNow(), hr = S.hours % 24, outside = INDOOR[place] === undefined ? 1 : INDOOR[place];
+    if (AMB) {
+      AMB.setMods({ night: hr < 5 || hr >= 20, storm: !!S.squall, coast: S.coast || 0 });
+      AMB.setPlace(place); AMB.setOn(on);
+    }
+    setLevel(bed.sea, on ? 0.05 * outside : 0);
+    setLevel(bed.wind, on ? (0.012 + S.wind.str * 0.03 * (S.sails ? 1 : 0.5)) * Math.min(1, outside * 1.3) : 0);
+    var hullOn = on && (place === "sea" || place === "seabattle" || place === "cabin");
+    setLevel(bed.hull, hullOn ? Math.min(0.08, Math.max(place === "cabin" ? 0.03 : 0, S.speed * 0.008)) : 0);
+    if (!on || outside < 0.5) setLevel(bed.surf, 0);
+  }
+  function ambCycle() {
+    if (!AMB) { audioInit(); }
+    if (!AMB) return;
+    var n = AMB.cycle(); if ($("amb-level")) $("amb-level").value = String(AMB.level());
+    say("Background sounds " + n + ".");
   }
 
   // ---------- Drawing ----------
@@ -3645,6 +3750,7 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
     if (!running) { running = true; last = 0; requestAnimationFrame(frame); }
     if (TOUCH) touchHome(); else game.focus();
     saveVoyage();
+    if (CAREER.expedition) cue(expLine("IN"));
     say("You take the helm, " + S.name + ". " + FlagName() + " lies just " + HOME.dir + " of " + HOME.label + ", heading " + pointName(S.heading) + ", sails furled, with " + S.crew + " men aboard. The wind is from the " + pointName(S.wind.from) + ", " + windStrName(S.wind.str) + ". " + (TOUCH ? "You are on Raise sail." : "Press Up Arrow to raise sail, T to pick a destination, H for keys."));
   }
   $("start").addEventListener("click", begin);

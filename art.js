@@ -34,25 +34,76 @@
       ellipse(ctx, cx, cy, h * 0.16, h * 0.15); ctx.fill();
       ctx.strokeStyle = "#f2efe6"; ctx.lineWidth = Math.max(1, h * 0.07);
       ctx.beginPath(); ctx.moveTo(cx - h * 0.28, cy + h * 0.1); ctx.lineTo(cx + h * 0.28, cy + h * 0.36); ctx.moveTo(cx + h * 0.28, cy + h * 0.1); ctx.lineTo(cx - h * 0.28, cy + h * 0.36); ctx.stroke();
+    } else if (opts.stripes) {
+      // Three bands top to bottom, following the wave of the cloth (the Dutch flag)
+      ctx.save(); ctx.clip();
+      for (var b = 0; b < opts.stripes.length; b++) {
+        ctx.beginPath();
+        for (var i2 = 0; i2 <= n; i2++) { var u2 = i2 / n; ctx.lineTo(x + u2 * w, y + h * b / 3 + Math.sin(ph + u2 * 4) * u2 * h * 0.18); }
+        for (var j2 = n; j2 >= 0; j2--) { var v2 = j2 / n; ctx.lineTo(x + v2 * w, y + h * (b + 1) / 3 + Math.sin(ph + v2 * 4) * v2 * h * 0.18 + 0.5); }
+        ctx.closePath(); ctx.fillStyle = opts.stripes[b]; ctx.fill();
+      }
+      ctx.restore();
+      ctx.beginPath();
+      for (var i3 = 0; i3 <= n; i3++) { var u3 = i3 / n; ctx.lineTo(x + u3 * w, y + Math.sin(ph + u3 * 4) * u3 * h * 0.18); }
+      for (var j3 = n; j3 >= 0; j3--) { var v3 = j3 / n; ctx.lineTo(x + v3 * w, y + h + Math.sin(ph + v3 * 4) * v3 * h * 0.18); }
+      ctx.closePath();
+    } else if (opts.lilies) {
+      // The French royal flag: white, scattered with gold fleurs-de-lis
+      ctx.save(); ctx.clip(); ctx.fillStyle = opts.lilies;
+      var spots = [[0.3, 0.3], [0.68, 0.3], [0.49, 0.68]];
+      for (var q = 0; q < spots.length; q++) {
+        var fx = x + w * spots[q][0], fy = y + h * spots[q][1] + Math.sin(ph + spots[q][0] * 4) * spots[q][0] * h * 0.18, r = h * 0.11;
+        ellipse(ctx, fx, fy - r * 0.6, r * 0.42, r * 1.1); ctx.fill();
+        ellipse(ctx, fx - r * 0.85, fy - r * 0.15, r * 0.6, r * 0.32); ctx.fill();
+        ellipse(ctx, fx + r * 0.85, fy - r * 0.15, r * 0.6, r * 0.32); ctx.fill();
+        ctx.fillRect(fx - r * 0.75, fy + r * 0.25, r * 1.5, r * 0.3);
+        ellipse(ctx, fx, fy + r * 0.8, r * 0.3, r * 0.4); ctx.fill();
+      }
+      ctx.restore();
+      ctx.beginPath();
+      for (var i5 = 0; i5 <= n; i5++) { var u5 = i5 / n; ctx.lineTo(x + u5 * w, y + Math.sin(ph + u5 * 4) * u5 * h * 0.18); }
+      for (var j5 = n; j5 >= 0; j5--) { var v5 = j5 / n; ctx.lineTo(x + v5 * w, y + h + Math.sin(ph + v5 * 4) * v5 * h * 0.18); }
+      ctx.closePath();
     } else if (opts.cross) {
-      ctx.strokeStyle = opts.cross; ctx.lineWidth = Math.max(1, h * 0.18);
-      ctx.beginPath(); ctx.moveTo(x + w * 0.38, y + Math.sin(ph + 1.5) * h * 0.07); ctx.lineTo(x + w * 0.38, y + h + Math.sin(ph + 1.5) * h * 0.07); ctx.moveTo(x, y + h / 2); ctx.lineTo(x + w, y + h / 2 + Math.sin(ph + 4) * h * 0.18); ctx.stroke();
+      var wy = function (u) { return Math.sin(ph + u * 4) * u * h * 0.18; };
+      ctx.save(); ctx.clip();
+      ctx.strokeStyle = opts.cross; ctx.lineCap = "butt";
+      ctx.beginPath();
+      if (opts.saltire) {
+        // A diagonal cross from corner to corner (the Spanish Cross of Burgundy)
+        ctx.lineWidth = Math.max(1, h * 0.14);
+        ctx.moveTo(x, y + wy(0)); ctx.lineTo(x + w * 0.5, y + h * 0.5 + wy(0.5)); ctx.lineTo(x + w, y + h + wy(1));
+        ctx.moveTo(x, y + h + wy(0)); ctx.lineTo(x + w * 0.5, y + h * 0.5 + wy(0.5)); ctx.lineTo(x + w, y + wy(1));
+      } else {
+        // An upright cross; centred for England, set toward the mast for the Nordic style
+        var cx = opts.centre ? 0.5 : 0.38;
+        ctx.lineWidth = Math.max(1, h * (opts.centre ? 0.22 : 0.18));
+        ctx.moveTo(x + w * cx, y + wy(cx) - 1); ctx.lineTo(x + w * cx, y + h + wy(cx) + 1);
+        for (var k = 0; k <= n; k++) { var uk = k / n; if (k === 0) ctx.moveTo(x, y + h / 2 + wy(0)); else ctx.lineTo(x + uk * w, y + h / 2 + wy(uk)); }
+      }
+      ctx.stroke();
+      ctx.restore();
+      ctx.beginPath();
+      for (var i4 = 0; i4 <= n; i4++) { var u4 = i4 / n; ctx.lineTo(x + u4 * w, y + Math.sin(ph + u4 * 4) * u4 * h * 0.18); }
+      for (var j4 = n; j4 >= 0; j4--) { var v4 = j4 / n; ctx.lineTo(x + v4 * w, y + h + Math.sin(ph + v4 * 4) * v4 * h * 0.18); }
+      ctx.closePath();
     }
     ctx.strokeStyle = "rgba(0,0,0,0.25)"; ctx.lineWidth = 1; ctx.stroke();
   }
   A.flagCloth = flagCloth;
   // Nation colors for flags and uniforms.
   var NATS = {
-    English: { mark: "#d23b3b", flag: "#d23b3b", cross: "#ffffff", coat: "#b3302b", trim: "#f0e2c0" },
-    French:  { mark: "#4f7fd6", flag: "#f3f0e6", cross: "#3a62b8", coat: "#3d5fa8", trim: "#f0e2c0" },
-    Dutch:   { mark: "#e8833a", flag: "#e8833a", cross: "#ffffff", coat: "#2f4f7d", trim: "#e8833a" },
-    Spanish: { mark: "#e8b22e", flag: "#f0ead8", cross: "#b3302b", coat: "#e2c55a", trim: "#b3302b" },
+    English: { mark: "#d23b3b", flag: "#f3f0e6", cross: "#c8202c", centre: true, coat: "#b3302b", trim: "#f0e2c0" },
+    French:  { mark: "#4f7fd6", flag: "#f3f0e6", lilies: "#d4a52a", coat: "#3d5fa8", trim: "#f0e2c0" },
+    Dutch:   { mark: "#e8833a", flag: "#e8833a", stripes: ["#e8833a", "#f3f0e6", "#2a4d8f"], coat: "#2f4f7d", trim: "#e8833a" },
+    Spanish: { mark: "#e8b22e", flag: "#f0ead8", cross: "#b3302b", saltire: true, coat: "#e2c55a", trim: "#b3302b" },
     Pirate:  { mark: "#1b1b1b", flag: "#1b1b1b", skull: true, coat: "#3a3a3a", trim: "#9a8a6a" }
   };
   A.NATS = NATS;
   function natFlag(ctx, x, y, w, h, nation, t) {
     var N = NATS[nation] || NATS.English;
-    flagCloth(ctx, x, y, w, h, N.flag, t, N.skull ? { skull: true } : { cross: N.cross });
+    flagCloth(ctx, x, y, w, h, N.flag, t, N.skull ? { skull: true } : N.stripes ? { stripes: N.stripes } : N.lilies ? { lilies: N.lilies } : { cross: N.cross, centre: N.centre, saltire: N.saltire });
   }
   A.natFlag = natFlag;
 

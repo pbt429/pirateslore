@@ -103,6 +103,19 @@ p { margin: 0; max-width: 62ch; }
 </script>
 
 <script src="art.js"></script>
+<script src="ambience.js"></script>
+<script>
+// Soft waves and gulls on the title screen, from the first key press or tap (browsers don't allow sound before that)
+(function () {
+  var started = false;
+  function go() {
+    if (started || !window.PLAmbience) return; started = true;
+    try { var ac = new (window.AudioContext || window.webkitAudioContext)(), m = ac.createGain(); m.gain.value = 0.8; m.connect(ac.destination);
+      PLAmbience.create(ac, m).setPlace("title"); } catch (e) {}
+  }
+  window.addEventListener("keydown", go, true); window.addEventListener("pointerdown", go, true);
+})();
+</script>
 <script src="art-scenes.js"></script>
 <script>
 (function () {
