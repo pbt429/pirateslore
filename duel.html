@@ -135,6 +135,7 @@ body.touch .focus-tip { display: none; }
 .ctrl-h { margin: 14px 0 6px; font-size: 1.05rem; }
 /* While you play, only the game and its buttons show. */
 body.playing #expeditions { display: none !important; }
+.fe-tag { font-size: 0.8em; font-weight: 700; color: var(--accent); margin-left: 0.4em; }
 /* While you play, the controls list stays hidden until you open it with Help. */
 body.playing:not(.showctl) .keys-panel, body.touch:not(.showctl) .keys-panel { display: none !important; }
 .keys-panel h3 { margin: 18px 0 6px; }
@@ -253,10 +254,10 @@ body.touch .keys-only { display: none; }
       </div>
     </fieldset>
 
+    <label class="check"><input type="checkbox" id="rumble" checked> Controller vibration (for controllers that can vibrate)</label>
     <label class="check"><input type="checkbox" id="voice"> Also speak with the browser's own voice (leave off if your screen reader is running)</label>
     <label class="check">Background sounds <select id="amb-level"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></label>
     <label class="check">Character voices <select id="cv-level"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></label>
-    <label class="check"><input type="checkbox" id="rumble" checked> Controller vibration (for controllers that can vibrate)</label>
 
     <div class="endbox">
       <button class="primary" id="start" type="button">Start the duel</button>
@@ -275,7 +276,7 @@ body.touch .keys-only { display: none; }
     <fieldset>
       <legend>Choose an expedition</legend>
       <div class="choices">
-        <label class="choice"><input type="radio" name="exp" value="hawkins" checked><span><b>John Hawkins, 1569</b><small>English. A slow galleon, a merchantman, four pinnaces, 308 men. Trade peacefully, or raid with nowhere friendly to sell.</small></span></label>
+        <label class="choice"><input type="radio" name="exp" value="hawkins" checked><span><b>John Hawkins, 1568</b><small>English. A slow galleon, a merchantman, four pinnaces, 308 men. Trade peacefully, or raid with nowhere friendly to sell.</small></span></label>
         <label class="choice"><input type="radio" name="exp" value="drake"><span><b>Francis Drake, 1573</b><small>English. A merchantman, a pinnace, 73 men, and the Silver Train on the road in February. Very hard.</small></span></label>
         <label class="choice"><input type="radio" name="exp" value="heyn"><span><b>Piet Heyn, 1628</b><small>Dutch. Four fast galleons, two sloops, 700 men. It's June: catch the Treasure Fleet before it leaves Havana.</small></span></label>
         <label class="choice"><input type="radio" name="exp" value="lolonnais"><span><b>L'Olonnais, 1666</b><small>French. A sloop, five pinnaces, 400 impatient men. Attack towns, avoid sea battles. England is your enemy too.</small></span></label>
@@ -284,6 +285,7 @@ body.touch .keys-only { display: none; }
       </div>
     </fieldset>
     <div class="endbox"><button class="primary" id="exp-go" type="button">Set sail on this expedition</button></div>
+    <p class="note fe-only" id="exp-fe-note" hidden>The Famous Expeditions are part of the Full Edition. <a id="exp-buy" href="https://pbt429.itch.io/pirates-lore">Get the Full Edition on itch.io</a>.</p>
   </section>
 
   <section id="arena" aria-labelledby="arena-h" hidden>
@@ -415,6 +417,7 @@ body.touch .keys-only { display: none; }
 
 <script src="ambience.js"></script>
 <script src="voices.js"></script>
+<script src="edition.js"></script>
 <script>
 (function () {
   "use strict";
@@ -468,6 +471,7 @@ body.touch .keys-only { display: none; }
     var n = (document.querySelector('input[name="nation"]:checked') || {}).value || "english";
     var e = (document.querySelector('input[name="era"]:checked') || {}).value || "1660";
     if (n === "dutch" && e === "1560") e = "1600";
+    if (!eraOpen(e)) e = "1660";
     var N = NATIONS[n], E = ERAS[e];
     var title = (n === "spanish" && e === "1680") ? "Spanish Costa Guarda" : N.title;
     return { nation: n, era: e, title: title, eraName: E.name, port: N.ports[e], foe: N.foe, foeTitle: N.foeTitle, ship: N.ship,
@@ -565,7 +569,7 @@ body.touch .keys-only { display: none; }
   // ---------- Famous Expeditions ----------
   function ships(list) { return list.map(function (x) { return { kind: x[0], name: x[1], guns: x[2], dmg: 0 }; }); }
   var EXPEDITIONS = {
-    hawkins: { title: "John Hawkins", nation: "english", era: 1569, month: 2, port: "Off Rio de la Hacha", crew: 308, gold: 2500, food: 60,
+    hawkins: { title: "John Hawkins", nation: "english", era: 1568, month: 2, port: "Off Rio de la Hacha", crew: 308, gold: 2500, food: 60,
       fleet: ships([["Spanish galleon", "Jesus of Lubeck", 26], ["merchantman", "Minion", 14], ["pinnace", "Judith", 6], ["pinnace", "Angel", 4], ["pinnace", "Swallow", 4], ["pinnace", "William and John", 4]]),
       wars: [], allies: [], goods: { cloth: 40 },
       history: "Hawkins was an English merchant and privateer. In 1568 a large Spanish fleet caught him at anchor near Vera Cruz and destroyed most of his ships. He limped home to England in the Minion with about 15 survivors." },
@@ -671,7 +675,39 @@ body.touch .keys-only { display: none; }
   (function () { var sel = $("cv-level"); if (!sel) return; if (!window.PLVoice) { sel.parentNode.hidden = true; return; } sel.value = String(cvLevel());
     sel.addEventListener("change", function () { cvSet(parseInt(sel.value, 10)); }); })();
   function cvCycle() { if (!window.PLVoice) return; var i = (cvLevel() + 1) % 4; cvSet(i); say("Character voices " + ["off", "low", "medium", "high"][i] + "."); }
+  // ---------- Demo and Full Edition ----------
+  var EDITION = window.PL_EDITION || { full: true };
+  function eraOpen(e) { var E = window.PL_EDITION || { full: true }; return E.full || (E.demoEras || []).indexOf(String(e)) > -1; }
+  var lastEra = (document.querySelector('input[name="era"]:checked') || {}).value || "1660";
+  if (!eraOpen(lastEra)) { lastEra = "1660"; document.querySelector('input[name="era"][value="1660"]').checked = true; }
+  if (!EDITION.full) {
+    document.querySelectorAll('input[name="era"]').forEach(function (r) {
+      if (eraOpen(r.value)) return;
+      var b = r.parentNode.querySelector("b");
+      var tag = document.createElement("span"); tag.className = "fe-tag"; tag.textContent = ", Full Edition";
+      if (b) b.appendChild(tag);
+    });
+    document.querySelectorAll('input[name="exp"]').forEach(function (r) {
+      var b = r.parentNode.querySelector("b");
+      var tag = document.createElement("span"); tag.className = "fe-tag"; tag.textContent = ", Full Edition";
+      if (b) b.appendChild(tag);
+    });
+    $("exp-fe-note").hidden = false;
+    if (EDITION.buyUrl) $("exp-buy").href = EDITION.buyUrl;
+    $("exp-go").textContent = "Set sail on this expedition, Full Edition";
+  }
+  function fullEditionMsg(what) {
+    return what + " is part of the Full Edition. The free version has 1640, War for Profit, and 1660, The Buccaneer Heroes. You can get the Full Edition on itch.io" + (EDITION.price ? " for " + EDITION.price : "") + ".";
+  }
   function eraRules(announce) {
+    var picked = document.querySelector('input[name="era"]:checked');
+    if (picked && !eraOpen(picked.value)) {
+      var nm = picked.value + ", " + ERAS[picked.value].name;
+      picked.checked = false;
+      document.querySelector('input[name="era"][value="' + lastEra + '"]').checked = true;
+      if (announce) say(fullEditionMsg(nm) + " Your time period is still " + lastEra + ", " + ERAS[lastEra].name + ".");
+    }
+    lastEra = (document.querySelector('input[name="era"]:checked') || {}).value || lastEra;
     var dutch = ((document.querySelector('input[name="nation"]:checked') || {}).value === "dutch");
     var e1560 = $("era-1560");
     e1560.disabled = dutch;
@@ -1074,7 +1110,7 @@ body.touch .keys-only { display: none; }
     }
     var dmg = MOVES[a.type].dmg * S.weapon.dmg;
     if (caught) { f.act = null; f.busy = clock + 500; f.think = clock + 600; }
-    f.hp -= dmg; f.flash = clock + 250; SFX.hit(foePan()); if (AMB) AMB.react("gasp"); rumble(0.4, 0.7, 180);
+    f.hp -= dmg; f.flash = clock + 250; SFX.hit(foePan()); rumble(0.4, 0.7, 180); if (AMB) AMB.react("gasp");
     var yielded = shiftMorale(y, f);
     if (f.hp <= 0) { finish("won"); return; }
     if (yielded) { finish("won"); return; }
@@ -1100,7 +1136,7 @@ body.touch .keys-only { display: none; }
     }
     if (S.mode === "train") { trainResult(a, false, rest); return; }
     var dmg = MOVES[a.type].dmg * S.level.hurt;
-    y.hp -= dmg; y.flash = clock + 250; SFX.hit(-0.1); if (AMB) AMB.react("gasp"); rumble(1, 0.8, 350);
+    y.hp -= dmg; y.flash = clock + 250; SFX.hit(-0.1); rumble(1, 0.8, 350); if (AMB) AMB.react("gasp");
     f.busy = clock + 350; f.think = clock + rest;
     var yielded = shiftMorale(f, y);
     if (y.hp <= 0 || yielded) { finish("lost"); return; }
@@ -1517,7 +1553,10 @@ body.touch .keys-only { display: none; }
     else say("En garde, " + S.name + "! " + S.foeName + " stands " + pacesText(dist()) + " to your right, cutlass drawn. " + tx("Right Arrow steps toward him. H for keys.", "You are on Parry middle."));
   }
   $("start").addEventListener("click", function () { begin("duel"); });
-  $("exp-go").addEventListener("click", function () { location.href = expeditionLink(); });
+  $("exp-go").addEventListener("click", function () {
+    if (!EDITION.full) { say("The Famous Expeditions are part of the Full Edition. You can get it on itch.io" + (EDITION.price ? " for " + EDITION.price : "") + ". The link is just below this button."); return; }
+    location.href = expeditionLink();
+  });
   $("train").addEventListener("click", function () { begin("train"); });
   $("bells").addEventListener("click", function () { bellDemo(); });
   $("suggest").addEventListener("click", suggestName);
