@@ -2734,11 +2734,11 @@ body.touch #game canvas { max-height: 40vh; object-fit: contain; }
 
   // ---------- The lost family ----------
   var KIN = ["sister", "father", "mother", "uncle"];
-  var SPANIARDS = [["Montalban", "Don Rodrigo de Montalban"], ["Silva", "Don Esteban de Silva"], ["Cordoba", "Don Raul de Cordoba"]];
+  var SPANIARDS = [["Barragan", "Don Rodrigo de Barragan"], ["Silva", "Don Esteban de Silva"], ["Cordoba", "Don Raul de Cordoba"]];
   function familyInit() { if (!S.family) { S.family = {}; KIN.forEach(function (k) { S.family[k] = { town: null, found: false }; }); } }
   function familyText() {
     familyInit();
-    return KIN.map(function (k) { var f = S.family[k]; return "Your " + k + ": " + (f.found ? "rescued" : f.town ? "held in " + f.town : "lost, whereabouts unknown"); }).join(". ") + ". The evil Spaniard who knows their fate turns up in taverns now and then.";
+    return KIN.map(function (k) { var f = S.family[k]; return "Your " + k + ": " + (f.found ? "rescued" : f.town ? "held in " + f.town : "lost, whereabouts unknown"); }).join(". ") + ". The scarred stranger who knows their fate turns up in taverns now and then.";
   }
   function spaniardHere(t) {
     familyInit();

@@ -510,9 +510,9 @@ body.touch .keys-only { display: none; }
     else $("board-text").textContent = "The ships crash together and grappling hooks fly. Your " + BOARD.yourCrew + " men swarm over her rail to meet her " + BOARD.theirCrew + ". Through the smoke, " + BOARD.captainTitle + " draws his cutlass and comes for you. Beat him and the ship is yours. Your crew fights harder when you're winning.";
     var capT = BOARD.captainTitle.charAt(0).toUpperCase() + BOARD.captainTitle.slice(1);
     if (BOARD.who === "spaniard") {
-      document.querySelector("header h1").textContent = "The Evil Spaniard";
+      document.querySelector("header h1").textContent = "The Scarred Stranger";
       document.querySelector("header .eyebrow").textContent = "Pirates Lore, a tavern duel";
-      document.title = "The Evil Spaniard";
+      document.title = "The Scarred Stranger";
       $("setup-h").textContent = "A duel in the tavern";
       $("board-date").textContent = "The tavern in " + BOARD.place + ".";
       $("board-text").textContent = capT + " sneers at you from a corner table. He was there the day your family was taken, and he knows where one of them is held. You kick the table aside and draw. Beat him, and he'll talk.";
