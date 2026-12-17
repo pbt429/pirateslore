@@ -84,12 +84,8 @@ p { margin: 0; max-width: 62ch; }
   </section>
 
   <section class="support" aria-labelledby="support-h">
-    <h2 id="support-h">Support Pirates Lore</h2>
-    <div id="support-free">
-    <p>Pirates Lore is free to play. If you enjoy it, a donation of any amount helps keep new voyages coming. $5 is suggested.</p>
-    <a class="way" href="https://pbt429.itch.io/pirates-lore/purchase"><b>Donate on itch.io</b><span>Safe checkout through itch.io. Any amount is welcome.</span></a>
-    </div>
-    <div id="support-demo" hidden>
+    <h2 id="support-h">The Full Edition</h2>
+    <div id="support-demo">
     <p>You're playing the free version, and it's a complete game. Win your ship, build your fleet and play a whole career from start to finish in two time periods: 1640, War for Profit, and 1660, The Buccaneer Heroes. The Full Edition opens all six time periods, the Famous Expeditions with Drake, Morgan and other captains from history, and special missions found nowhere else.</p>
     <a class="way first" id="buy-full" href="https://pbt429.itch.io/pirates-lore"><b id="buy-title">Get the Full Edition, $9.99</b><span>Safe checkout through itch.io. Download it for your computer, or play it in your browser on itch.io.</span></a>
     </div>
@@ -103,7 +99,6 @@ p { margin: 0; max-width: 62ch; }
 <script>
 (function () {
   var E = window.PL_EDITION; if (!E || E.full) return;
-  document.getElementById("support-free").hidden = true;
   document.getElementById("support-demo").hidden = false;
   document.getElementById("support-h").textContent = "The Full Edition";
   if (E.buyUrl) document.getElementById("buy-full").href = E.buyUrl;
