@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head><body>
-<title>Duel for the Swallow</title>
+<title>Pirates Lore: The Duel</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=IM+Fell+English+SC&display=swap">
@@ -503,7 +503,7 @@ body.touch .keys-only { display: none; }
     $("board-intro").hidden = false;
     document.querySelector("header h1").textContent = BOARD.who === "defend" ? "Boarded by the " + BOARD.kind : "Boarding the " + BOARD.kind;
     document.querySelector("header .eyebrow").textContent = "Pirates Lore, boarding action";
-    document.title = BOARD.who === "defend" ? "Boarded by the " + BOARD.kind : "Boarding the " + BOARD.kind;
+    document.title = "Pirates Lore: " + (BOARD.who === "defend" ? "Boarded by the " + BOARD.kind : "Boarding the " + BOARD.kind);
     $("setup-h").textContent = "Boarding action";
     $("board-date").textContent = "Aboard the " + BOARD.kind + ", flying " + BOARD.colors + ".";
     if (BOARD.who === "defend") $("board-text").textContent = "Her grappling hooks bite into your rail, and her " + BOARD.theirCrew + " men pour over it to meet your " + BOARD.yourCrew + ". " + BOARD.captainTitle.charAt(0).toUpperCase() + BOARD.captainTitle.slice(1) + " comes straight for you. Beat him and his ship is yours. Lose, and you lose everything. Your crew fights harder when you're winning.";
@@ -512,7 +512,7 @@ body.touch .keys-only { display: none; }
     if (BOARD.who === "spaniard") {
       document.querySelector("header h1").textContent = "The Scarred Stranger";
       document.querySelector("header .eyebrow").textContent = "Pirates Lore, a tavern duel";
-      document.title = "The Scarred Stranger";
+      document.title = "Pirates Lore: " + ("The Scarred Stranger");
       $("setup-h").textContent = "A duel in the tavern";
       $("board-date").textContent = "The tavern in " + BOARD.place + ".";
       $("board-text").textContent = capT + " sneers at you from a corner table. He was there the day your family was taken, and he knows where one of them is held. You kick the table aside and draw. Beat him, and he'll talk.";
@@ -525,7 +525,7 @@ body.touch .keys-only { display: none; }
     if (BOARD.who === "landtown") {
       document.querySelector("header h1").textContent = "At the Gate of " + BOARD.place;
       document.querySelector("header .eyebrow").textContent = "Pirates Lore, a land attack";
-      document.title = "The Gate of " + BOARD.place;
+      document.title = "Pirates Lore: " + ("The Gate of " + BOARD.place);
       $("setup-h").textContent = "The last stand at the gate";
       $("board-date").textContent = "Before the gate of " + BOARD.place + ".";
       $("board-text").textContent = "Your " + BOARD.yourCrew + " men have driven the soldiers back to the town gate, where " + BOARD.theirCrew + " of them still stand. " + capT + " steps out to face you. Beat him, and the town is yours.";
@@ -534,7 +534,7 @@ body.touch .keys-only { display: none; }
     if (BOARD.who === "guard") {
       document.querySelector("header h1").textContent = "Caught in " + BOARD.place;
       document.querySelector("header .eyebrow").textContent = "Pirates Lore, a street fight";
-      document.title = "Caught in " + BOARD.place;
+      document.title = "Pirates Lore: " + ("Caught in " + BOARD.place);
       $("setup-h").textContent = "Fight your way out";
       $("board-date").textContent = "A dark street in " + BOARD.place + ".";
       $("board-text").textContent = "You were recognized sneaking into town. " + capT + " blocks the street, and more of the watch are coming. Beat him and run for your boats, or it's the jail for you.";
@@ -547,7 +547,7 @@ body.touch .keys-only { display: none; }
     if (BOARD.who === "silver") {
       document.querySelector("header h1").textContent = "The Silver Train";
       document.querySelector("header .eyebrow").textContent = "Pirates Lore, an ambush";
-      document.title = "The Silver Train";
+      document.title = "Pirates Lore: " + ("The Silver Train");
       $("setup-h").textContent = "Ambush on the road";
       $("board-date").textContent = "On the coast road of the Spanish Main.";
       $("board-text").textContent = "Your " + BOARD.yourCrew + " men burst from the trees as the mule train passes, and " + BOARD.theirCrew + " Spanish soldiers turn to meet them. " + capT + " spurs his horse at you and leaps down, sword in hand. Beat him, and the silver is yours.";
@@ -556,7 +556,7 @@ body.touch .keys-only { display: none; }
     if (BOARD.who === "mutiny") {
       document.querySelector("header h1").textContent = "Mutiny!";
       document.querySelector("header .eyebrow").textContent = "Pirates Lore, mutiny";
-      document.title = "Mutiny";
+      document.title = "Pirates Lore: " + ("Mutiny");
       $("setup-h").textContent = "Mutiny aboard the " + BOARD.kind;
       $("board-date").textContent = "On the deck of the " + BOARD.kind + ", at sea.";
       $("board-text").textContent = "The crew is angry. They say the voyage has gone on too long and the plunder is too thin. " + capT + " leads " + BOARD.theirCrew + " mutineers aft with cutlasses drawn, and " + BOARD.yourCrew + " loyal men stand with you. By the articles, you must beat him to stay captain.";

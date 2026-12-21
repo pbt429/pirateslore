@@ -14,7 +14,7 @@
   function has(c) { return !!LINES[c]; }
   function text(c) { return LINES[c] ? LINES[c][0] : ""; }
   function secs(codes) { return codes.reduce(function (a, c) { return a + (LINES[c] ? LINES[c][1] + 0.15 : 0); }, 0); }
-  // The game's own voices folder first; when playing from the Pirates Gold folders, the shared Pirates Lore Sounds folder.
+  // The game's own voices folder first; when playing from the Pirates Lore folders, the shared Pirates Lore Sounds folder.
   var BASES = ["voices/", "../Pirates Lore Sounds/voices/"];
   function audio(c) {
     var a = cache[c];
